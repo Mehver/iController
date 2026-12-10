@@ -3,6 +3,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 from PyInstaller.utils.hooks import collect_all
+from pathlib import Path
 qt_datas, qt_binaries, qt_hiddenimports = collect_all("PySide6")
 
 a = Analysis(
@@ -18,7 +19,7 @@ a = Analysis(
     hiddenimports = qt_hiddenimports + [],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=[str(Path(SPECPATH) / 'host_gui.py')],
     excludes=[],
     noarchive=False,
 )

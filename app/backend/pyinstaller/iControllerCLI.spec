@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # -*- mode: python ; coding: utf-8 -*-
 
+from pathlib import Path
 
 a = Analysis(
     ['../iController.py'],
@@ -15,8 +16,8 @@ a = Analysis(
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
-    excludes=[],
+    runtime_hooks=[str(Path(SPECPATH) / 'host_cli.py')],
+    excludes=['PySide6', 'HostDesktopGUI'],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

@@ -1,48 +1,39 @@
 # SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause
 
-import sys
-import os
+from HostCore.environment import get_environment_context, get_environment_router
 
 
 class PyInstallerContext:
+    """Compatibility facade: explicit host facts and routed read-only resources.
+
+    Inspecting build/host does not configure the process, so source startup can
+    still select CLI or GUI. Resource access requires the selected router.
     """
-    # 使用示例
-    if __name__ == "__main__":
-        context = PyInstallerContext()
-        context.check_environment()
-        # 例如获取一个图标文件的路径
-        icon_path = context.resource_path('icons/app_icon.png')
-        print(f"Icon path: {icon_path}")
-    """
-    def __init__(self):
-        # 检测是否是 PyInstaller 打包的环境
-        self.bundled = getattr(sys, 'frozen', False)
-        self.mode = "cli"
-        # HACK: Detect GUI bundle via PySide6 presence.
-        # WARNING: Relies on packaging assumption (CLI excludes Qt).
-        try:
-            from PySide6.QtCore import QObject
-            self.mode = "gui"
-        except ImportError:
-            self.mode = "cli"
+
+    def __init__(self, *, router=None):
+        self._router = router
+
+    @property
+    def context(self):
+        return self._router.context if self._router is not None else get_environment_context()
+
+    @property
+    def bundled(self):
+        return self.context.packaging == 'pyinstaller'
+
+    @property
+    def mode(self):
+        # Keep the facade's historical spelling; EnvContext uses qt_gui.
+        host = self.context.host
+        return 'gui' if host == 'qt_gui' else host
 
     def frontend_resource_path(self):
-        # 获取资源的绝对路径
-        if self.bundled:
-            # noinspection PyProtectedMember
-            # noinspection PyUnresolvedReferences
-            base_path = sys._MEIPASS
-        else:
-            # 否则，使用当前文件的目录作为基准路径
-            base_path = os.path.abspath(os.path.dirname(__file__))
-            base_path = os.path.abspath(os.path.join(base_path, "../../../../"))
-        return os.path.join(base_path, "./app/frontend/build")
+        router = self._router if self._router is not None else get_environment_router()
+        return str(router.resolve('resources').frontend_root())
 
     def check_build(self):
-        if self.bundled:
-            return True
-        return False
+        return self.bundled
 
     def is_cli(self) -> bool:
         return self.mode == "cli"

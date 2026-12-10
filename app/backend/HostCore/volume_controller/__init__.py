@@ -3,20 +3,17 @@
 
 from HostCore.volume_controller.base import BaseVolumeController
 from HostCore.infra.files.log_manager import LogManager
-from HostCore.utils.check_platform import get_platform
 
 
-def get_volume_controller() -> BaseVolumeController | None:
-    os_name = get_platform()
-    if os_name == 'Windows':
-        from HostCore.volume_controller.windows import WindowsVolumeController
-        return WindowsVolumeController()
-    elif os_name == 'Darwin':
-        from HostCore.volume_controller.mac import MacVolumeController
-        return MacVolumeController()
-    else:
-        # TODO: Add volume control support for other operating systems.
+def get_volume_controller(*, router=None) -> BaseVolumeController | None:
+    from HostCore.environment import get_environment_router, UnsupportedFeature
+
+    router = router if router is not None else get_environment_router()
+    controller = router.resolve('volume')
+    if isinstance(controller, UnsupportedFeature):
+        # Preserve the legacy HTTP ignored-success contract, not factory errors.
         LogManager.log_console(
-            f"Volume control ignored: {os_name} is not currently supported."
+            f"Volume control ignored: {router.context.os_name} is not currently supported."
         )
         return None
+    return controller

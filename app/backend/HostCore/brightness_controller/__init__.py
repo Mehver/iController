@@ -3,7 +3,6 @@
 
 from HostCore.brightness_controller.base import BaseBrightnessController
 from HostCore.infra.files.log_manager import LogManager
-from HostCore.utils.check_platform import get_platform
 import threading
 
 
@@ -36,14 +35,15 @@ def overlay_state():
         return _overlay_bridge, _overlay_cleared, _brightness_closing
 
 
-def get_brightness_controller() -> BaseBrightnessController | None:
-    os_name = get_platform()
-    if os_name == 'Windows':
-        from HostCore.brightness_controller.windows import WindowsBrightnessController
-        return WindowsBrightnessController()
+def get_brightness_controller(*, router=None) -> BaseBrightnessController | None:
+    from HostCore.environment import get_environment_router, UnsupportedFeature
 
-    # TODO: Add brightness control support for other operating systems.
-    LogManager.log_console(
-        f"Brightness control ignored: {os_name} is not currently supported."
-    )
-    return None
+    router = router if router is not None else get_environment_router()
+    controller = router.resolve('brightness')
+    if isinstance(controller, UnsupportedFeature):
+        # Preserve existing consumers; initialization failures must still escape.
+        LogManager.log_console(
+            f"Brightness control ignored: {router.context.os_name} is not currently supported."
+        )
+        return None
+    return controller

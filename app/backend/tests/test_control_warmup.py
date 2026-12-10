@@ -68,3 +68,22 @@ def test_warmup_brightness_unsupported_does_not_raise(monkeypatch):
     log_console.assert_called_once_with(
         "Brightness control warmup skipped: device unsupported."
     )
+
+
+def test_warmup_uses_real_routed_unsupported_factories(monkeypatch):
+    from HostCore import brightness_controller, control_warmup, volume_controller
+    from HostCore.environment import EnvContext
+    from HostCore.environment.bootstrap import build_environment_router
+
+    router = build_environment_router(EnvContext('Windows', 'preview', 'source'))
+    monkeypatch.setattr(control_warmup, 'get_brightness_controller',
+                        lambda: brightness_controller.get_brightness_controller(router=router))
+    monkeypatch.setattr(control_warmup, 'get_volume_controller',
+                        lambda: volume_controller.get_volume_controller(router=router))
+    log_console = Mock()
+    monkeypatch.setattr(control_warmup.LogManager, 'log_console', log_console)
+
+    control_warmup.warmup_controls()
+
+    assert log_console.call_count == 2
+    assert all('ignored' in call.args[0] for call in log_console.call_args_list)

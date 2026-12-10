@@ -4,8 +4,10 @@
 VERSION = "v0.8.4"
 
 from HostCore.utils.pyinstaller_context import PyInstallerContext
+from HostCore.environment import configure_environment
 
 def run_cli():
+    configure_environment(host='cli')
     try:
         from HostDesktopCLI import HostDesktopCLI
         HostDesktopCLI(VERSION)
@@ -13,6 +15,7 @@ def run_cli():
         print(f"【Error】 Cannot import HostDesktopCLI: {e}")
 
 def run_gui():
+    configure_environment(host='qt_gui')
     try:
         from HostDesktopGUI import HostDesktopGUI
         HostDesktopGUI(VERSION)
@@ -20,11 +23,14 @@ def run_gui():
         print(f"【Error】 Cannot import HostDesktopGUI: {e}")
 
 def main():
-    if PyInstallerContext().check_build():
-        if PyInstallerContext().is_cli():
+    context = PyInstallerContext()
+    if context.check_build():
+        if context.is_cli():
             run_cli()
-        elif PyInstallerContext().is_gui():
+        elif context.is_gui():
             run_gui()
+        else:
+            raise RuntimeError('The frozen entrypoint must select cli or qt_gui.')
     else:
         print("This program is not built but in dev mode.")
         print("Two options are available:")

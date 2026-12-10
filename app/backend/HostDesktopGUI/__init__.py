@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 import sys
+from HostCore.environment import configure_environment
 
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
@@ -68,6 +69,8 @@ def HostDesktopGUI(version: str = "dev"):
         from HostDesktopGUI import HostDesktopGUI
         HostDesktopGUI("dev")
     """
+
+    configure_environment(host='qt_gui')
 
     # ── 单实例检查（在 QApplication 之前，避免二实例显示任何窗口）──
     # _lock 必须保持存活以持有操作系统级文件锁，直到进程退出时自动释放。

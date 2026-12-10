@@ -54,6 +54,8 @@ def request_to_route(module, handler, method, data=None):
 def test_unsupported_utils_and_volume_factory_log_and_return_safe_values(monkeypatch, os_name):
     from HostCore.utils import check_ip, check_port
     from HostCore import volume_controller
+    from HostCore.environment import EnvContext
+    from HostCore.environment.bootstrap import build_environment_router
 
     for module, expected in ((check_ip, None), (check_port, False)):
         log_console = Mock()
@@ -64,9 +66,9 @@ def test_unsupported_utils_and_volume_factory_log_and_return_safe_values(monkeyp
         assert os_name in log_console.call_args.args[0]
 
     log_console = Mock()
-    monkeypatch.setattr(volume_controller, "get_platform", lambda: os_name)
     monkeypatch.setattr(volume_controller.LogManager, "log_console", log_console)
-    assert volume_controller.get_volume_controller() is None
+    router = build_environment_router(EnvContext(os_name, 'cli', 'source'))
+    assert volume_controller.get_volume_controller(router=router) is None
     assert os_name in log_console.call_args.args[0]
 
 
@@ -89,11 +91,14 @@ def test_unsupported_keyboard_paste_is_a_no_op(monkeypatch, os_name):
 def test_unsupported_volume_routes_are_no_ops_after_validation(monkeypatch, os_name):
     volume = load_route(monkeypatch, "volume")
     from HostCore import volume_controller
+    from HostCore.environment import EnvContext
+    from HostCore.environment.bootstrap import build_environment_router
 
     log_console = Mock()
-    monkeypatch.setattr(volume_controller, "get_platform", lambda: os_name)
     monkeypatch.setattr(volume_controller.LogManager, "log_console", log_console)
-    monkeypatch.setattr(volume, "get_volume_controller", volume_controller.get_volume_controller)
+    router = build_environment_router(EnvContext(os_name, 'cli', 'source'))
+    monkeypatch.setattr(volume, "get_volume_controller",
+                        lambda: volume_controller.get_volume_controller(router=router))
 
     status, payload = request_to_route(volume, volume.volume_get, "GET")
     assert status == 200

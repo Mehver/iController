@@ -218,12 +218,14 @@ def test_windows_brightness_gamma_errors_are_logged_without_hardware_fallback(
 @pytest.mark.parametrize("os_name", ["Linux", "UnknownOS"])
 def test_unsupported_brightness_factory_logs_and_returns_none(monkeypatch, os_name):
     from HostCore import brightness_controller
+    from HostCore.environment import EnvContext
+    from HostCore.environment.bootstrap import build_environment_router
 
     log_console = Mock()
-    monkeypatch.setattr(brightness_controller, "get_platform", lambda: os_name)
     monkeypatch.setattr(brightness_controller.LogManager, "log_console", log_console)
+    router = build_environment_router(EnvContext(os_name, 'cli', 'source'))
 
-    assert brightness_controller.get_brightness_controller() is None
+    assert brightness_controller.get_brightness_controller(router=router) is None
     assert os_name in log_console.call_args.args[0]
 
 
