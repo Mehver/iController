@@ -62,7 +62,7 @@ flowchart LR
 
 ## 2 使用方法
 
-保存/重载反馈、热应用、自动重启监听及失败恢复见[配置应用指南](configuration-apply.zh-CN.md)。
+哪些设置会立即生效、修改地址后如何重新连接，以及失败时如何处理，见[配置应用指南](configuration-apply.zh-CN.md)。
 
 ### 2.1 Windows
 
@@ -90,12 +90,12 @@ flowchart LR
 
 所有前端开发都在 `./app/frontend/` 文件夹下进行。最终通过 `npm run build` 生成静态ES6前端资源，后端在开发模式和打包时都能自动路由到build后的资源路径。
 
-你可以在系统中配置 Node.js 环境并通过 `npm i` 来安装依赖库。更推荐的方式是直接使用本项目提供的 `./bin/DevDockerEnv/` 下的 `.bat` 或 `.sh` 脚本来一键启动官方的 Docker 环境并安装依赖。其中文件名包含 `-p3000` 的脚本会映射 3000 端口便于进行 React.js 开发调试。
+在 `app/frontend` 中执行 `npm i` 安装依赖。也可以使用 `tools/DevDockerEnv/` 中的脚本启动带有 pnpm 的 Node.js 22 Docker 环境。请在脚本所在目录运行；文件名包含 `-p5173` 的脚本会映射 Vite 开发服务器的 5173 端口。文件名中的 `node16` 是历史命名，脚本实际使用 Node.js 22。
 
 **开发**
 
 ```shell
-npm run react
+npm start
 ```
 
 **Build**
@@ -106,7 +106,7 @@ npm run build
 
 ### 3.3 后端
 
-对于 Python 环境，由于此程序的目标是控制 GUI 环境下的鼠标，通过容器隔离开发环境的意义不大。因此推荐使用 [Python 的局部化虚拟环境](https://docs.python.org/zh-cn/3/library/venv.html) 来安装依赖库。推荐使用 `./bin/DevPyVenv/` 下的 `.bat` 或 `.sh` 来一键创建虚拟环境并安装依赖库到此局部虚拟环境。
+请在需要控制的桌面系统上使用 [Python 虚拟环境](https://docs.python.org/zh-cn/3/library/venv.html)。容器无法提供与本机相同的桌面输入、显示器和音频设备访问能力。在 `app/backend` 中执行 `python -m venv venv`（macOS 使用 `python3`）创建环境，再按以下方式激活：
 
 你可以通过IDE绑定虚拟环境或手动进入虚拟环境。详情可见[官方文档](https://docs.python.org/zh-cn/3/library/venv.html#how-venvs-work)，具体而言：
 
@@ -122,9 +122,15 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
+GUI 依赖安装命令为 `python -m pip install -r requirements/iControllerGUI.txt`；CLI 则使用 `requirements/iControllerCLI.txt`。`tools/DevPyVenv/` 下的辅助脚本还包含清理操作，使用前请先检查：它们会删除已有虚拟环境、构建产物、日志及仓库根目录的 `config.yaml`。
+
+添加平台相关功能时，可参考[环境路由开发指南（英文）](environment-routing.md)。
+
 ### 3.4 编译 / 打包
 
-推荐直接运行 `./bin/packaging/` 中的 `win-onefile.bat` / `mac-onefile.sh` 打包应用。**注意，经过测试，部分 Python v3.10.x 版本可能会出现玄学报错。只有 Python v3.10.10 测试稳定。**
+构建前端并安装后端依赖后，在已激活虚拟环境的 `app/backend` 目录执行 `pyinstaller pyinstaller/iControllerGUI.spec` 或 `pyinstaller pyinstaller/iControllerCLI.spec`。请在目标操作系统上打包；能在本地构建不代表当前版本提供 macOS 支持。
+
+`tools/DevTestBuild/` 下的 `.bat` 和 `.sh` 脚本可自动构建前后端，需要 Docker。**这些脚本会在构建前删除已有虚拟环境、构建产物、日志、前端依赖（`node_modules`）、本地 pnpm 存储（`.pnpm-store`）及仓库根目录的 `config.yaml`，请先备份需要保留的配置。** 推荐使用 Python 3.10.10；其他部分 3.10.x 版本曾出现兼容性问题。
 
 ## 4 使用的技术栈
 

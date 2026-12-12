@@ -62,8 +62,8 @@ flowchart LR
 
 ## 2 Usage
 
-See [configuration application and automatic listener restart](docs/configuration-apply.md)
-for save/reload results, live settings, failures and recovery.
+See [saving and applying configuration](docs/configuration-apply.md)
+for settings that take effect immediately, connection changes and troubleshooting.
 
 ### 2.1 Windows
 
@@ -91,12 +91,12 @@ Note: For macOS, due to permission issues, the directly downloaded iController c
 
 All front-end development is carried out in the `./app/frontend/` directory. The final static ES6 front-end assets are generated using `npm run build`. In both development mode and during packaging, the backend can automatically route requests to the built resource path.
 
-You can set up a Node.js environment on your system and install dependencies using `npm i`. However, the recommended approach is to use the `.bat` or `.sh` scripts provided under `./bin/DevDockerEnv/` in this project to start the official Docker environment and install dependencies with a single command. Scripts whose filenames contain `-p3000` map port 3000, making them convenient for React.js development and debugging.
+In `app/frontend`, install dependencies with `npm i`. Alternatively, the scripts in `tools/DevDockerEnv/` start a Node.js 22 Docker environment with pnpm. Run these scripts from their own directory; filenames containing `-p5173` expose the Vite development server's port 5173. The `node16` filenames are historical; the scripts use Node.js 22.
 
 **Development**
 
 ```shell
-npm run react
+npm start
 ```
 
 **Build**
@@ -107,7 +107,7 @@ npm run build
 
 ### 3.3 Backend
 
-For the Python environment, since this program is intended to control the mouse in a GUI environment, using containers to isolate the development environment provides limited value. Therefore, it is recommended to use a [Python local virtual environment](https://docs.python.org/3/library/venv.html) to install dependency libraries. It is recommended to use the `.bat` or `.sh` scripts under `./bin/DevPyVenv/` to create the virtual environment and install dependencies into this local virtual environment with a single command.
+Use a [Python virtual environment](https://docs.python.org/3/library/venv.html) on the desktop you want to control. Containers do not provide the same access to desktop input, display and audio devices. From `app/backend`, create the environment with `python -m venv venv` (or `python3` on macOS), then activate it:
 
 You can either bind the virtual environment to your IDE or manually activate the virtual environment. For details, see the [official documentation](https://docs.python.org/3/library/venv.html#how-venvs-work). Specifically:
 
@@ -123,9 +123,15 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
+Install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI. The helper scripts in `tools/DevPyVenv/` also perform cleanup, so review them before use; they remove existing environments, build output, logs and the repository-root `config.yaml`.
+
+For platform-specific development, see the [environment routing guide](docs/environment-routing.md).
+
 ### 3.4 Compile / Package
 
-Recommend use `win-onefile.bat` / `mac-onefile.sh` in `./bin/packaging/` to package the application. **Note that after testing, some Python v3.10.x versions may have mysterious errors. Only Python v3.10.10 is recommended.**
+After building the frontend and installing backend dependencies, run `pyinstaller pyinstaller/iControllerGUI.spec` or `pyinstaller pyinstaller/iControllerCLI.spec` from `app/backend` in the activated environment. Build on the target operating system; building locally does not imply that current macOS releases are supported.
+
+The `.bat` and `.sh` helpers in `tools/DevTestBuild/` automate frontend and backend builds and require Docker. **They delete existing environments, build output, logs, frontend dependencies (`node_modules`), local pnpm stores (`.pnpm-store`) and the repository-root `config.yaml` before building. Back up any settings you need first.** Python 3.10.10 is the recommended version; other 3.10.x versions have had compatibility issues.
 
 ## 4 Built With / Tech Stack
 

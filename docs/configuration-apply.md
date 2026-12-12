@@ -1,39 +1,67 @@
-# Configuration application
+# Saving and applying configuration
 
-Saving and reloading `config.yaml` report one result in the existing Settings
-hint. "No application restart required" can include a short HTTP listener
-restart; the desktop application itself stays open.
+After saving settings or reloading `config.yaml`, the Settings page shows the
+result. Most settings take effect without closing the application. Changing the
+service address or port briefly restarts HTTP, so connected phones may disconnect.
+
+[简体中文](configuration-apply.zh-CN.md)
+
+## Save and reload
 
 | Action/change | Application and feedback |
 | --- | --- |
-| Save | Persist first, then apply; report saved/applying until asynchronous work completes. |
-| Reload from file | Run Config.init (which can publish MODE), refill, then validate the GUI fields before requesting live application. Report failure at any failed step. A published but unconfirmed MODE generation remains pending for a later same-mode save/reload retry. |
-| Invalid form, write/read/parse failure | Show failure and retain the existing modal; never leave an old success visible. A reload error is not silently accepted. |
+| Save | Write the configuration file, then apply settings. The page shows that application is in progress until background work finishes. |
+| Reload from file | Read the file, update and validate the form, then apply settings. Any failed step shows an error. A brightness mode that has not been applied successfully can be retried by saving or reloading again. |
+| Invalid form, write/read/parse failure | Show failure and keep the Settings window open, without leaving the previous success message visible. |
 | Controls, logging, IP lists | Apply to subsequent operations/requests without restarting HTTP. Logging still follows the configured logging policy. |
 | GUI language/theme | Apply live. The result is retained and translated, not erased by language changes. |
-| Brightness MODE | Use the existing generation-checked background application. Clear the old software effect before switching; unrelated successful saves do not reset brightness. A failed pending generation can be retried, without clearing an already applied generation. |
-| Config HOST/PORT changes while running/starting | Stop the current attempt, wait for its loop to close, then start the latest saved listener. No confirmation dialog. Rapid saves coalesce to the latest target. |
+| Brightness mode (`Brightness.MODE`) | Apply in the background, clearing the old software effect before switching. Saving unrelated settings does not reset brightness. |
+| Change `HOST`/`PORT` while the service is running or starting | Automatically stop the service and start it with the latest saved address and port, without a confirmation dialog. If you save several times, the latest values are used. |
 | HOST/PORT changes while stopped | Update startup defaults only; do not automatically start the service. |
-| New listener fails | Try the previously running listener once. Report that the new configuration remains saved and whether the old service was restored or both attempts failed/stopped. |
-| Manual stop or quit | During automatic stopping, the existing power button stays enabled as a cancel-restart action; one click cancels the queued target, duplicates are harmless. Ordinary stopping stays disabled. Quit cancels any queued restart. |
-| User edits a form value again | Clear the old hint and tooltip. Results from the old operation cannot reappear. Focus alone, programmatic refill and translation do not count as edits. |
+| The new address or port fails to start | Try to restore the previous service once. The result tells you whether it was restored; the new configuration remains saved in the file. |
+| Manual stop or quit | During the stop phase of an automatic restart, click the power button to cancel the next start. The button is disabled during an ordinary stop. Quitting also cancels any queued restart. |
+| Edit a setting again | Clear the previous result and details to avoid confusing them with the current edits. Focusing a field or switching languages does not clear the result. |
 
-MODE meanings remain 0 = hardware-first/GUI overlay fallback, 1 = overlay-only,
-2 = experimental Gamma. Abnormal termination in Gamma mode can leave a tint;
+Brightness modes are `0` = hardware-first/GUI overlay fallback, `1` = overlay-only,
+`2` = experimental Gamma. Abnormal termination in Gamma mode can leave a tint;
 manual display calibration may be needed.
 
-Only a **real Config HOST/PORT change** requests a restart. An unrelated save
-does not replace a running manually selected bind. Detected/custom host choices,
-custom IP text and an independently edited panel port are preserved. A panel
-port still equal to the previous Config port follows the new default. If Config
-HOST/PORT actually changes, the running service uses the **new Config bind** even
-if the panel still contains an unsubmitted custom selection; its dirty indicator
-continues to describe those unsubmitted panel parameters.
+After editing the file externally, use **Reload from file**. Starting the GUI
+service uses the configuration already loaded in memory; it does not reread the file.
+
+## Address, port and phone connections
+
+Only an **actual change to `HOST` or `PORT` in Settings** triggers an automatic
+restart. Saving other settings does not replace a service address you started
+manually from the main panel. The panel keeps your detected/custom address choice,
+custom IP and any separately edited port. A panel port still equal to the old
+configured port follows the new default. When you change the configured address
+or port, the service uses the new configuration even if the panel has unapplied
+custom values; the panel continues to mark those values as not yet applied.
 
 Automatic restart briefly disconnects clients. A changed host/port may invalidate
 the old URL; use the actual listener shown in logs and the updated QR code.
 `127.0.0.1`, `localhost` (local clients only) and `0.0.0.0` are supported GUI
-Config bind choices. The wildcard QR uses the detected LAN IP as before.
+Config bind choices, along with IPv4 addresses. Loopback addresses cannot be used
+by a phone. For `0.0.0.0`, the QR code uses the detected LAN IP.
+GUI startup confirmation does not support port zero, IPv6 or Unix sockets.
+
+## Recovering from failures
+
+When one save changes both brightness and the service, the result waits for both.
+Details of any failures appear in the tooltip and logs.
+
+- **Port occupied or address unavailable:** correct the address or port and save
+  again. After the old service is restored, saving unchanged settings does not
+  retry the failed address. Change `HOST`/`PORT`, or stop and start the service
+  manually after fixing the cause.
+- **Brightness application failed:** check platform, driver and display support
+  for the selected mode, then retry saving or reloading. An application-restart
+  hint does not guarantee a fix for driver problems or Gamma calibration.
+- **Service thread failed to close:** restart the application as requested.
+  That worker cannot be reused to start the service.
+
+## Development and testing notes
 
 Success is not announced before binding: the GUI worker observes the awaited
 `asyncio.create_server` result on the Hypercorn serve task, resolves the requested
@@ -46,22 +74,16 @@ sent only after the old event loop closes; the next start is queued to the Qt
 worker. Listener application ends at confirmed readiness. Later health failures
 update the panel state and logs only; they do not rewrite a finished or newer
 save/reload hint. In-flight automatic restarts still report to the latest save
-merged into that restart. Readiness is not a promise of permanent health, and
-fake asyncio tests are not proof of a real Hypercorn/Windows integration.
+merged into that restart. Readiness is not a promise of permanent health.
 
-Brightness and listener work belonging to the same save/reload are awaited
-together. Unsupported platform/manager errors and restore failures are reported,
-not described as "will succeed on the next request". A restart-required hint
-is not a guarantee that restarting fixes drivers or Gamma calibration. Port
-occupation and unavailable addresses alone report **service application
-failure**, not a restart cure. Combined failures retain all reasons in the
-tooltip/logs; an independent brightness/runtime restart requirement is still
-shown even if binding also failed. A failed event-loop close explicitly requires
-an application restart and forbids reuse of that worker.
-After rollback, ordinary unchanged saves do not repeatedly retry a failed bind;
-change HOST/PORT or stop/start explicitly after fixing the cause.
+Combined failures retain all reasons, including independent brightness/runtime
+restart requirements. Brightness application uses generation numbers to distinguish
+old and new operations. Failed pending generations can be retried; already applied
+generations are not cleared again. Reloading calls `Config.init` (which can publish
+a brightness mode generation) before updating and validating GUI fields, so a
+reload failure does not imply that all in-memory changes have been rolled back.
 
-External file edits are applied by **Reload from file**. GUI service starts use
-the already loaded configuration; they do not reread the file mid-operation.
-No cross-process lock is added. Real Qt/Windows, Hypercorn and network testing
-remains necessary; native IO that never returns cannot be safely killed.
+Configuration operations have no cross-process lock; avoid editing the same file
+from multiple processes. Unit tests using asyncio test doubles do not replace
+integration tests with real Qt, Hypercorn and network connections on Windows.
+Native I/O that never returns cannot be safely terminated.

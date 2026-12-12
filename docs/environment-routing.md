@@ -1,8 +1,11 @@
 # Environment routing
 
-摘要：环境事实统一放在 `EnvContext`，功能实现由显式注册的
-`EnvironmentRouter` 选择。默认不支持不执行原生操作；初始化失败不自动降级。
-本期只接入音量、亮度和前端资源，不是全部平台 API 的重写，也不提供 WASM 运行能力。
+This guide is for contributors adding platform-specific features or working on
+application startup and packaging. `EnvContext` describes the runtime environment;
+`EnvironmentRouter` selects explicitly registered implementations for volume,
+brightness and frontend resources. Unsupported environments use a declared
+fallback, while initialization failures are reported rather than silently retried
+with a different implementation. WASM execution is not supported.
 
 ## Composition and selection
 
@@ -150,15 +153,17 @@ write directories are not bundle resources and are unchanged.
 3. **GUI-specific behavior:** create Qt dependencies on the GUI thread and
    inject them through an explicit factory/closure or an existing bridge.
    Register an OS+host specialization only if implementation selection really
-   differs; do not duplicate brightness providers merely to show inheritance.
+   differs; the shared brightness controller does not need separate providers for
+   each host.
 
-System-info and other legacy platform checks are not migrated in this phase.
-Quart, HTTP payloads, frontend, COM/Gamma internals and the overlay threading
-model are unchanged. FastAPI may later inject this router, independently.
+System information and other platform checks outside these three features still
+use their own platform selection. Routing does not replace the Quart server,
+HTTP API, COM/Gamma implementation or overlay threading model.
 
 ## Validation
 
-With a Python runtime, the new tests need only the standard library:
+From the repository root, run the routing unit tests with Python. They require
+only the standard library:
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s app/backend/tests -p test_environment_routing.py -v

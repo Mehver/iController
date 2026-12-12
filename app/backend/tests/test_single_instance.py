@@ -3,9 +3,12 @@
 
 """Tests for HostDesktopGUI.single_instance — lock + IPC single-instance guard.
 
-Requires PySide6.  Run with::
+Requires PySide6 and pytest. Run from the repository root::
 
-    QT_QPA_PLATFORM=offscreen python -m pytest tests/test_single_instance.py -v
+    python -m pytest app/backend/tests/test_single_instance.py -v
+
+For headless runs, set the environment variable ``QT_QPA_PLATFORM=offscreen``
+using your shell's syntax before running the command.
 
 Cross-process lock detection (second call to ``attempt_primary`` when a lock is
 held by the same process) is platform-dependent: on Windows ``LockFileEx`` is
@@ -101,7 +104,7 @@ class TestAttemptPrimary:
         lock.unlock()
 
     def test_returned_lock_is_always_valid(self, lock_path):
-        """When a lock is returned, it must actually be held (P0 fix).
+        """When a lock is returned, it must actually be held.
 
         The contract: if ``(True, lock)`` and ``lock is not None``,
         then ``lock.isLocked()`` is ``True``.  A ``None`` lock is
@@ -216,7 +219,7 @@ class TestInstanceServer:
         server.shutdown()
 
     def test_listen_fails_with_invalid_name(self, qapp):
-        """P2: listen() must return False for an invalid server name.
+        """listen() must return False for an invalid server name.
 
         On Linux, QLocalServer uses Unix-domain sockets whose path is
         limited to ~108 bytes.  A 200-char name reliably triggers a
@@ -237,7 +240,7 @@ class TestInstanceServer:
         server.shutdown()
 
     def test_client_cannot_connect_after_listen_failure(self, qapp):
-        """P2: after listen() fails, no client can connect to the server.
+        """After listen() fails, no client can connect to the server.
 
         This validates that the server is truly not listening — the
         ``activate_requested`` signal will never fire, so the caller must
@@ -269,7 +272,7 @@ class TestInstanceServer:
 
 
 # ───────────────────────────────────────────────────────────────────────
-# InstanceServer — signal emission (P4: QSignalSpy for robust waiting)
+# InstanceServer — signal emission (QSignalSpy for robust waiting)
 # ───────────────────────────────────────────────────────────────────────
 
 
@@ -326,12 +329,12 @@ class TestInstanceServerSignal:
 
 
 # ───────────────────────────────────────────────────────────────────────
-# P1: Buffered activation — early connection before signal wiring
+# Buffered activation — early connection before signal wiring
 # ───────────────────────────────────────────────────────────────────────
 
 
 class TestBufferedActivation:
-    """Simulate the P1 scenario: client connects AFTER listen() but BEFORE
+    """Simulate a client connecting after listen() but before
     the real activate_requested signal is wired to show_from_tray.
     Activation must be buffered, not silently dropped."""
 
@@ -400,7 +403,7 @@ class TestBufferedActivation:
 
 
 # ───────────────────────────────────────────────────────────────────────
-# P3: notify_primary_and_exit — quiet exit, no second process
+# notify_primary_and_exit — quiet exit, no second process
 # ───────────────────────────────────────────────────────────────────────
 
 
