@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 // SPDX-License-Identifier: BSD-3-Clause
 
+import {controlFetch} from './controlFetch';
+
 export const api_get_system_info = (): Promise<{ os: string }> => {
-    return fetch('/api/system/info', {
+    return controlFetch('/api/system/info', {
         method: 'GET',
         headers: {
             'Accept': 'application/json',

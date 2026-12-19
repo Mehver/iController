@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 // SPDX-License-Identifier: BSD-3-Clause
 
+import {controlFetch} from './controlFetch';
+
 export const api_mousewheel = (wheel: number): Promise<void> => {
-    return fetch('/api/mousewheel', {
+    return controlFetch('/api/mousewheel', {
         method: 'POST',
         headers: {
             'Content-Type': 'text/plain',

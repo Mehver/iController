@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 // SPDX-License-Identifier: BSD-3-Clause
 
+import {controlFetch} from './controlFetch';
+
 export const api_keyboard_buttons = (signal: string): Promise<void> => {
-    return fetch('/api/keyboard/buttons', {
+    return controlFetch('/api/keyboard/buttons', {
         method: 'POST',
         headers: {
             'Content-Type': 'text/plain',
@@ -21,7 +23,7 @@ export const api_keyboard_buttons = (signal: string): Promise<void> => {
 };
 
 export const api_keyboard_typewriting = (text: string): Promise<void> => {
-    return fetch('/api/keyboard/typewriting', {
+    return controlFetch('/api/keyboard/typewriting', {
         method: 'POST',
         headers: {
             'Content-Type': 'text/plain',
@@ -40,7 +42,7 @@ export const api_keyboard_typewriting = (text: string): Promise<void> => {
 };
 
 export const api_keyboard_pastetext = (text: string): Promise<void> => {
-    return fetch('/api/keyboard/pastetext', {
+    return controlFetch('/api/keyboard/pastetext', {
         method: 'POST',
         headers: {
             'Content-Type': 'text/plain',

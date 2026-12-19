@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 from quart import Quart, send_from_directory
+from HostCore.http_server.access import protect
 from HostCore.http_server.route.dpad import dpad
 from HostCore.http_server.route.keyboard import keyboard_buttons
 from HostCore.http_server.route.keyboard import keyboard_typewriting
@@ -28,6 +29,7 @@ def HttpServer(static_folder) -> Quart:
     """
     app = Quart(__name__, static_folder=static_folder, static_url_path='')
 
+    protect(app)
     app.before_request(ip_checker)
     app.before_request(ip_log)
 

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 // SPDX-License-Identifier: BSD-3-Clause
 
+import {controlFetch} from './controlFetch';
+
 export const api_touchpad = (xPercent: string, yPercent: string): Promise<void> => {
     const buffer = new ArrayBuffer(8);
     const view = new DataView(buffer);
@@ -8,7 +10,7 @@ export const api_touchpad = (xPercent: string, yPercent: string): Promise<void> 
     view.setFloat32(0, parseFloat(xPercent), true);
     view.setFloat32(4, parseFloat(yPercent), true);
 
-    return fetch('/api/touchpad', {
+    return controlFetch('/api/touchpad', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/octet-stream',
@@ -27,7 +29,7 @@ export const api_touchpad = (xPercent: string, yPercent: string): Promise<void> 
 };
 
 export const api_touchpad_reposition = (): Promise<void> => {
-    return fetch('/api/touchpad/reposition', {
+    return controlFetch('/api/touchpad/reposition', {
         method: 'POST',
     })
         .then(response => {

@@ -1,0 +1,11 @@
+# Pairing the controller / 配对控制器
+
+- New configurations listen on `127.0.0.1` (this computer only). Existing bind addresses and IP filters are preserved. To use a phone, explicitly choose the host's LAN IPv4 address in the GUI/CLI; prefer that over listening on all interfaces. For a wildcard listener the QR uses the detected LAN IP if available. If detection fails, no QR or pairing link is displayed; stop and restart with the host's actual LAN IPv4 address explicitly bound. If using an IP whitelist, include the phone's IP.
+- Scan the host's current QR code or open its private pairing link in the browser. The base URL alone cannot control the host. The browser removes the credential from the address bar and keeps it for the tab's session. Every server start generates a new credential: rescan after stop/start, listener changes, or a restart. Treat the QR, link, and CLI output as credentials; if exposed, stop and restart the server.
+- LAN mode uses **plain HTTP**: network observers can capture credentials and commands; an active network attacker can change the page. Use only on a trusted network, do not forward the port or expose it to the Internet, and stop listening when finished. The service supports direct access by the bound/reachable IP (or `localhost` on loopback), not arbitrary DNS names or reverse proxies.
+- Third-party clients must send `Authorization: Bearer <pairing-token>` on every `/api/` request. Do not put the token in the query or a cookie. For POST use `text/plain`, except `/api/touchpad` (`application/octet-stream`) and `/api/touchpad/reposition` (no Content-Type/body). Cross-origin browser clients are not supported.
+
+- 新配置默认监听 `127.0.0.1`（仅本机）；原配置的监听地址和 IP 过滤保留。手机连接时，请在 GUI/CLI 中主动选用主机的局域网 IPv4 地址，优先于监听所有接口。监听所有接口时，二维码使用检测到的局域网 IP；检测不到时不显示二维码或配对链接，请停止服务并显式绑定主机实际的局域网 IPv4 地址后重新启动。若启用 IP 白名单，请加入手机 IP。
+- 扫描主机当前二维码，或在浏览器打开私密配对链接。仅打开基础地址无法控制主机。浏览器会从地址栏移除凭据，并在当前标签页会话中保留。每次服务启动都会生成新凭据；停止后启动、切换监听或重启后请重新扫码。请勿分享二维码、链接或含凭据的 CLI 输出；若已泄露，停止并重启服务。
+- 局域网模式使用**明文 HTTP**，网络监听者可以获取凭据和命令，主动攻击者可以篡改页面。仅在可信网络使用，不要做端口转发或暴露到公网，用完后停服。仅支持通过监听可达的 IP 直连（本机回环也可用 `localhost`），不支持任意域名或反向代理。
+- 第三方客户端须为每个 `/api/` 请求带上 `Authorization: Bearer <配对凭据>`，不要把凭据放入查询参数或 Cookie。POST 使用 `text/plain`，但 `/api/touchpad` 使用 `application/octet-stream`，`/api/touchpad/reposition` 不带 Content-Type 或请求体。不支持跨源浏览器客户端。

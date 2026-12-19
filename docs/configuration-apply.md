@@ -39,8 +39,9 @@ configured port follows the new default. When you change the configured address
 or port, the service uses the new configuration even if the panel has unapplied
 custom values; the panel continues to mark those values as not yet applied.
 
-Automatic restart briefly disconnects clients. A changed host/port may invalidate
-the old URL; use the actual listener shown in logs and the updated QR code.
+Automatic restart disconnects clients and invalidates their pairing, even if
+the old listener is restored. Use the updated QR code or
+[private pairing link](control-pairing.md) to reconnect.
 `127.0.0.1`, `localhost` (local clients only) and `0.0.0.0` are supported GUI
 Config bind choices, along with IPv4 addresses. Loopback addresses cannot be used
 by a phone. For `0.0.0.0`, the QR code uses the detected LAN IP.

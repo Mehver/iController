@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 // SPDX-License-Identifier: BSD-3-Clause
 
+import {controlFetch} from './controlFetch';
+
 export const api_brightness_get = (): Promise<{ brightness: number }> => {
-    return fetch('/api/brightness/get', {
+    return controlFetch('/api/brightness/get', {
         method: 'GET',
         headers: {
             'Accept': 'application/json',
@@ -26,7 +28,7 @@ export const api_brightness_get = (): Promise<{ brightness: number }> => {
 };
 
 export const api_brightness_set = (brightness: string): Promise<void> => {
-    return fetch('/api/brightness/set', {
+    return controlFetch('/api/brightness/set', {
         method: 'POST',
         headers: {
             'Content-Type': 'text/plain',

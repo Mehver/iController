@@ -67,7 +67,7 @@ class Config:
         MWheel_CONSTANT = 0
 
     class HttpServer:
-        HOST = "0.0.0.0"
+        HOST = "127.0.0.1"
         PORT = 3030
         IP_CHECK_MODE = "blacklist"
         IP_BLACKLIST = []

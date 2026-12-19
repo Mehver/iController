@@ -30,7 +30,7 @@
 import asyncio
 import socket
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal, Slot
 
@@ -43,6 +43,7 @@ class ServerState:
     phase: str = 'stopped'
     error: str = ''
     request_id: int = 0
+    pairing_token: str = field(default='', repr=False)
 
 
 class ServerWorker(QObject):
@@ -94,11 +95,11 @@ class ServerWorker(QObject):
             self._stop_requested = threading.Event()
             return self._pending_id
 
-    def _publish(self, host, port, phase, request_id, error=''):
+    def _publish(self, host, port, phase, request_id, error='', pairing_token=''):
         bind = f'{host}:{port}' if phase != 'stopped' else ''
         self._state = ServerState(url=f'http://{bind}' if bind else '', bind=bind,
                                   running=phase == 'running', phase=phase,
-                                  error=error, request_id=request_id)
+                                  error=error, request_id=request_id, pairing_token=pairing_token)
         self.state_changed.emit(self._state)
 
     @staticmethod
@@ -180,7 +181,8 @@ class ServerWorker(QObject):
                     if owner is not serve_owner or owner.done() or stop_requested.is_set():
                         return
                     if self._listener_matches(server, expected_addresses, port) and not self._state.running:
-                        self._publish(host, port, 'running', request_id)
+                        self._publish(host, port, 'running', request_id,
+                                      pairing_token=app.extensions['pairing_token'])
                         self.log.emit(f'[ok] listener ready on [{bind}]\n')
                 # Give immediate serve/startup exceptions a chance to finish the
                 # owner task; this is one loop turn, not a guessed sleep/timer.

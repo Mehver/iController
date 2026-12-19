@@ -1,0 +1,4 @@
+overrides:
+  lodash-es: ^4.18.1
+  source-map-js: 1.2.2
+  yaml: ^1.10.3

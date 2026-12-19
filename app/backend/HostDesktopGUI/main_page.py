@@ -316,6 +316,7 @@ class MainPage(QWidget):
         self.qr_url_label = QLabel("")
         self.qr_url_label.setObjectName("hintLabel")
         self.qr_url_label.setAlignment(Qt.AlignCenter)
+        self.qr_url_label.setWordWrap(True)
         self.qr_url_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         qr_layout.addWidget(self.qr_url_label)
 
@@ -564,22 +565,26 @@ class MainPage(QWidget):
 
         if st.running:
             self.status_label.setText(tr("运行中", "Running"))
-            url = self._display_url(st.bind)
-            self.qr_view.set_url(url)
-            self.qr_url_label.setText(url)
+            # Keep the credential out of public status strings and the tray tooltip.
+            from HostCore.http_server.access import pairing_url
+            url = pairing_url(st.bind, st.pairing_token, self._local_ip)
+            if url is None:
+                self.qr_view.clear()
+                self.qr_url_label.setToolTip('')
+                self.qr_url_label.setText(tr(
+                    '无法检测局域网 IP。请停止服务并指定主机实际的局域网 IPv4 地址后重新启动。',
+                    'Could not detect a LAN IP. Stop the service and restart it bound to the host’s actual LAN IPv4 address.'))
+            else:
+                self.qr_view.set_url(url)
+                self.qr_url_label.setToolTip(tr('私密配对链接，请勿分享。', 'Private pairing link. Do not share.'))
+                self.qr_url_label.setText(url)
         else:
             self.status_label.setText(tr("已停止", "Stopped"))
             self.qr_view.clear()
             self.qr_url_label.setText("")
+            self.qr_url_label.setToolTip('')
 
         self._validate_all()
-
-    def _display_url(self, bind: str) -> str:
-        """实际访问地址：绑定 0.0.0.0 时用本机局域网 IP 展示（手机扫码不可访问 0.0.0.0）。"""
-        host, _, port = bind.rpartition(":")
-        if host in ("", "0.0.0.0"):
-            host = self._local_ip or "127.0.0.1"
-        return f"http://{host}:{port}"
 
     # ------------------------------------------------------------ 日志
 

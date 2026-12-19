@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  lodash-es: ^4.18.1
+  source-map-js: 1.2.2
+  yaml: ^1.10.3
+
 importers:
 
   .:
@@ -47,13 +52,16 @@ importers:
         version: 19.2.3(@types/react@19.2.13)
       '@vitejs/plugin-react':
         specifier: ^6.0.4
-        version: 6.0.4(vite@8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.46.0))
+        version: 6.0.4(vite@8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.51.3)(yaml@1.10.3))
+      terser:
+        specifier: 5.51.3
+        version: 5.51.3
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
       vite:
         specifier: ^8.1.7
-        version: 8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.46.0)
+        version: 8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.51.3)(yaml@1.10.3)
 
 packages:
 
@@ -843,9 +851,9 @@ packages:
   scheduler@0.27.0:
     resolution: {integrity: sha512-eNv+WrVbKu1f3vbYJT/xtiF5syA5HPIMtf9IgY/nKg0sWqzAUEvqY/xm7OcZc/qafLx/iO9FgOmeSAp4v5ti/Q==}
 
-  source-map-js@1.3.0:
-    resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
-    engines: {node: '>=6.0.0'}
+  source-map-js@1.2.2:
+    resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
+    engines: {node: '>=0.10.0'}
 
   source-map-support@0.5.21:
     resolution: {integrity: sha512-uBHU3L3czsIyYXKX88fdrGovxdSCoTGDRZ6SYXtSRxLZUzHg5P/66Ht6uoUlHu9EZod+inXhKo3qQgwXUT/y1w==}
@@ -865,8 +873,8 @@ packages:
     resolution: {integrity: sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w==}
     engines: {node: '>= 0.4'}
 
-  terser@5.46.0:
-    resolution: {integrity: sha512-jTwoImyr/QbOWFFso3YoU3ik0jBBDJ6JTOQiy/J2YxVJdZCc+5u7skhNwiOR3FQIygFqVUPHl7qbbxtjW2K3Qg==}
+  terser@5.51.3:
+    resolution: {integrity: sha512-j5jPZZ6Sz0Eg2unusKhdRzUhUlHXJ3Bw2AkIXyJ6AqajWwihUlZOdJS+KSnZzmtVk6mFGdm3hHg0+M2sgyEz5Q==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -904,7 +912,7 @@ packages:
       sugarss: ^5.0.0
       terser: ^5.16.0
       tsx: ^4.8.1
-      yaml: ^2.4.2
+      yaml: ^1.10.3
     peerDependenciesMeta:
       '@types/node':
         optional: true
@@ -1109,7 +1117,6 @@ snapshots:
     dependencies:
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
-    optional: true
 
   '@jridgewell/sourcemap-codec@1.5.5': {}
 
@@ -1357,13 +1364,12 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@vitejs/plugin-react@6.0.4(vite@8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.46.0))':
+  '@vitejs/plugin-react@6.0.4(vite@8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.51.3)(yaml@1.10.3))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
-      vite: 8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.46.0)
+      vite: 8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.51.3)(yaml@1.10.3)
 
-  acorn@8.17.0:
-    optional: true
+  acorn@8.17.0: {}
 
   babel-plugin-macros@3.1.0:
     dependencies:
@@ -1371,15 +1377,13 @@ snapshots:
       cosmiconfig: 7.1.0
       resolve: 1.22.11
 
-  buffer-from@1.1.2:
-    optional: true
+  buffer-from@1.1.2: {}
 
   callsites@3.1.0: {}
 
   clsx@2.1.1: {}
 
-  commander@2.20.3:
-    optional: true
+  commander@2.20.3: {}
 
   convert-source-map@1.9.0: {}
 
@@ -1539,7 +1543,7 @@ snapshots:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
-      source-map-js: 1.3.0
+      source-map-js: 1.2.2
 
   prop-types@15.8.1:
     dependencies:
@@ -1614,30 +1618,27 @@ snapshots:
 
   scheduler@0.27.0: {}
 
-  source-map-js@1.3.0: {}
+  source-map-js@1.2.2: {}
 
   source-map-support@0.5.21:
     dependencies:
       buffer-from: 1.1.2
       source-map: 0.6.1
-    optional: true
 
   source-map@0.5.7: {}
 
-  source-map@0.6.1:
-    optional: true
+  source-map@0.6.1: {}
 
   stylis@4.2.0: {}
 
   supports-preserve-symlinks-flag@1.0.0: {}
 
-  terser@5.46.0:
+  terser@5.51.3:
     dependencies:
       '@jridgewell/source-map': 0.3.11
       acorn: 8.17.0
       commander: 2.20.3
       source-map-support: 0.5.21
-    optional: true
 
   tinycolor2@1.6.0: {}
 
@@ -1675,7 +1676,7 @@ snapshots:
   undici-types@7.16.0:
     optional: true
 
-  vite@8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.46.0):
+  vite@8.1.7(@types/node@25.2.1)(jiti@1.21.7)(terser@5.51.3)(yaml@1.10.3):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -1686,6 +1687,7 @@ snapshots:
       '@types/node': 25.2.1
       fsevents: 2.3.3
       jiti: 1.21.7
-      terser: 5.46.0
+      terser: 5.51.3
+      yaml: 1.10.3
 
   yaml@1.10.3: {}

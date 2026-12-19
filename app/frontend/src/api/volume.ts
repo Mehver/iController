@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 // SPDX-License-Identifier: BSD-3-Clause
 
+import {controlFetch} from './controlFetch';
+
 export const api_volume_get = (): Promise<{ volume: number }> => {
-    return fetch('/api/volume/get', {
+    return controlFetch('/api/volume/get', {
         method: 'GET',
         headers: {
             'Accept': 'application/json',
@@ -26,7 +28,7 @@ export const api_volume_get = (): Promise<{ volume: number }> => {
 };
 
 export const api_volume_set = (volume: string): Promise<void> => {
-    return fetch('/api/volume/set', {
+    return controlFetch('/api/volume/set', {
         method: 'POST',
         headers: {
             'Content-Type': 'text/plain',

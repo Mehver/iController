@@ -35,6 +35,12 @@ import TopBar from "./components/TopBar";
 import Screen from "./components/Screen";
 import SideBar from "./components/SideBar";
 import {defaultPrimaryColor, defaultSecondaryColor} from './utils/Theme';
+import {canReloadPairing, hasPairing, loadPairing, subscribePairing} from './api/controlFetch';
+
+loadPairing();
+window.addEventListener('hashchange', () => {
+    if (window.location.hash.startsWith('#pair=')) loadPairing();
+});
 
 const globalStyle = document.createElement("style");
 globalStyle.innerHTML = `
@@ -103,23 +109,36 @@ let resizeTimer: ReturnType<typeof setTimeout>;
 const handleResize = () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-        window.location.reload();
+        if (canReloadPairing()) window.location.reload();
     }, 500);
 };
 
 window.addEventListener('resize', handleResize);
 
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
+
+function Controller() {
+    const paired = React.useSyncExternalStore(subscribePairing, hasPairing);
+    if (!paired) return (
+        <main style={{margin: '2rem', fontFamily: 'sans-serif', color: 'white'}}>
+            <h1>iController</h1>
+            <p>请扫描主机上当前的二维码，或打开配对链接。服务重启后需要重新配对。</p>
+            <p>Scan the current QR code on the host or open its pairing link. Pair again after a server restart.</p>
+        </main>
+    );
+    return <ContextProvider>
+        <GeneralDidMount/>
+        <TopBar/>
+        <Screen/>
+        <SideBar/>
+    </ContextProvider>;
+}
+
 root.render(
     <React.StrictMode>
         <div className="App">
             <header className="App-header">
-                <ContextProvider>
-                        <GeneralDidMount/>
-                        <TopBar/>
-                        <Screen/>
-                        <SideBar/>
-                </ContextProvider>
+                <Controller/>
             </header>
         </div>
     </React.StrictMode>

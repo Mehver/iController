@@ -106,7 +106,7 @@ class FeedbackTests(unittest.TestCase):
                 if getattr(fn, '__code__', None) and fn.__code__.co_filename == 'settings_contract':
                     setattr(p, name, types.MethodType(fn, p))
         values = dict(lang_follow=True, theme_follow=True, tpad_sensitivity=1, mwheel_sensitivity=1,
-                      mwheel_constant=0, host_edit='0.0.0.0', port_spin=3030, blacklist_edit='',
+                      mwheel_constant=0, host_edit=self.config.HttpServer.HOST, port_spin=3030, blacklist_edit='',
                       whitelist_edit='127.0.0.1', log_action=True, log_ips=True,
                       log_connection=False, log_keyboard=False, hint_label='', brightness_description='')
         for name, value in values.items(): setattr(p, name, Field(value))
@@ -293,7 +293,7 @@ class FeedbackTests(unittest.TestCase):
         self.page.port_spin.edit(4040); self.save()
         self.assertEqual(stopped, [True]); self.assertEqual(len(started), 1)
         service.on_state(stub(request_id=1, phase='stopped', running=False, error=''))
-        self.assertEqual(started[-1], ('0.0.0.0', 4040))
+        self.assertEqual(started[-1], ('127.0.0.1', 4040))
         service.on_state(stub(request_id=2, phase='running', running=True, error=''))
         self.assertIn('无需重启应用', self.page.hint_label.text())
         self.page.log_ips.edit(False, 'clicked'); self.save()
@@ -531,7 +531,7 @@ class WorkerTests(unittest.TestCase):
         deps = dict(qt.modules)
         deps.update({'hypercorn.config': stub(Config=type('Config', (), {})),
                      'hypercorn.asyncio': stub(serve=serve),
-                     'HostCore.http_server': stub(HttpServer=lambda path: object()),
+                     'HostCore.http_server': stub(HttpServer=lambda path: stub(extensions={'pairing_token': 'fixture'})),
                      'HostCore.utils.pyinstaller_context': stub(PyInstallerContext=lambda: stub(frontend_resource_path=lambda: '.'))})
         module = load('config_worker_test', 'HostDesktopGUI/worker.py', deps)
         return module.ServerWorker(), deps
@@ -565,11 +565,15 @@ class WorkerTests(unittest.TestCase):
         def state_changed(state):
             if state.running:
                 self.assertTrue(holder['server'].is_serving())
+                self.assertEqual(state.pairing_token, 'fixture')
+                self.assertNotIn('fixture', repr(state))
+                self.assertNotIn('fixture', state.url)
             if state.phase == 'stopped': self.assertIsNone(worker._loop)
             observed.append(state)
         worker.state_changed.connect(state_changed)
         with patch.dict(sys.modules, deps): worker.start_server('127.0.0.1', port)
         self.assertEqual([state.phase for state in observed], ['starting', 'running', 'stopped'])
+        self.assertEqual([state.pairing_token for state in observed], ['', 'fixture', ''])
 
     def test_failure_immediately_after_bind_is_not_announced_as_startup_success(self):
         probe = socket.socket(); probe.bind(('127.0.0.1', 0)); port = probe.getsockname()[1]; probe.close()
