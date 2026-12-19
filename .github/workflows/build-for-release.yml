@@ -53,12 +53,12 @@ jobs:
           # 在当前 detached HEAD 下创建一个临时分支保存改动
           git checkout -b version-update-temp
           git add .
-          git commit -m "Update version number from $env:OLD_VERSION to ${{ github.event.release.tag_name }}" || echo "No changes to commit"
+          git commit -m "chore(release): bump version from $env:OLD_VERSION to ${{ github.event.release.tag_name }}" || echo "No changes to commit"
           # 切换到主分支，这里假设主分支名称为 main
           git fetch origin main
           git checkout main
           # 将临时分支的改动合并到主分支
-          git merge version-update-temp --no-ff -m "Merge version update from $env:OLD_VERSION to ${{ github.event.release.tag_name }}"
+          git merge version-update-temp --no-ff -m "chore(release): merge version update from $env:OLD_VERSION to ${{ github.event.release.tag_name }}"
           git push origin main
         shell: pwsh
 

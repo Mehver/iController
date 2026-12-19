@@ -1,0 +1,17 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          node -e 'if (!/^[a-zA-Z][a-zA-Z0-9_-]*(\([^()]+\))?!?: .*\S$/.test(process.env.PR_TITLE)) { console.error("PR title must follow Conventional Commits format: type(scope)!: description"); process.exit(1); }'
