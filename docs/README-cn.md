@@ -3,9 +3,8 @@
     <h1>iController <code>v0.8.4</code></h1>
 	<p><a href='https://github.com/Mehver/iController/blob/main/README.md'>English</a> | 简体中文</p>
     <span>
-        <a href='https://github.com/Mehver/iController/releases/tag/v0.8.4'><img src="https://img.shields.io/badge/Windows%20(x64)-v0.8.4-blue?logo=data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjI1MDAiIHByZXNlcnZlQXNwZWN0UmF0aW89InhNaWRZTWlkIiB3aWR0aD0iMjQ5MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2aWV3Qm94PSItMSAtMSAyNTggMjU5Ij48cGF0aCBkPSJNLTEtMWgyNTh2MjU5SC0xeiIvPjxwYXRoIGQ9Ik0wIDM2LjM1N0wxMDQuNjIgMjIuMTFsLjA0NSAxMDAuOTE0LTEwNC41Ny41OTVMMCAzNi4zNTh2LS4wMDF6bTEwNC41NyA5OC4yOTNsLjA4IDEwMS4wMDJMLjA4MSAyMjEuMjc1bC0uMDA2LTg3LjMwMiAxMDQuNDk0LjY3N3ptMTIuNjgyLTExNC40MDVMMjU1Ljk2OCAwdjEyMS43NGwtMTM4LjcxNiAxLjFWMjAuMjQ2ek0yNTYgMTM1LjZsLS4wMzMgMTIxLjE5MS0xMzguNzE2LTE5LjU3OC0uMTk0LTEwMS44NHoiIGZpbGw9IiNmZmYiLz48L3N2Zz4=" alt=""/></a>&nbsp;
-        <a href='https://github.com/Mehver/iController/releases/tag/v0.5.1'><img src="https://img.shields.io/badge/MacOS%20(arm64)-v0.5.1-green?logo=Apple" alt=""/></a>&nbsp;
-        <a href='https://github.com/Mehver/iController/releases/tag/v0.5.1'><img src="https://img.shields.io/badge/MacOS%20(x64)-v0.5.1-green?logo=Apple" alt=""/></a>
+        <a href='https://opensource.org/license/bsd-3-clause'><img src="https://img.shields.io/badge/License-BSD--3--Clause-blue.svg" alt=""/></a>&nbsp;
+        <a href='https://github.com/the-shop/mitnc'><img src="https://img.shields.io/badge/License-MITNC--1.0-red.svg" alt=""/></a>
     </span>
 </div>
 
@@ -153,12 +152,14 @@ GUI 依赖安装命令为 `python -m pip install -r requirements/iControllerGUI.
 
 ## 5 许可证
 
-本项目采用 BSD 3-Clause 协议开源发布。代码可以在注明出处的前提下自由使用与再发布。
+本项目同时采用 **`BSD 3-Clause License`** 与 **`MIT + NO CLAUDE License (MITNC-1.0)`** 发布，两种协议并列适用，需同时遵守。代码可以在注明出处且同时遵守两种协议的前提下自由使用与再发布。
+
+Copyright (c) 2024 Mehver (https://github.com/Mehver). All rights reserved.
+
+完整协议文本见 [LICENSE](../LICENSE) 与 [LICENSE-MITNC](../LICENSE-MITNC)。
 
 本项目所使用的全部依赖均为开源组件，且均基于宽松许可协议（如 MIT、BSD、Apache）。未包含任何具有传染性（如 GPL、AGPL）授权条款的组件。
 
-This project is released under the BSD 3-Clause License. Code may be reused with proper attribution.
-
-Copyright (c) 2024 Mehver (https://github.com/Mehver). All rights reserved.
+This project is released under both **`BSD 3-Clause License`** and **`MIT + NO CLAUDE License (MITNC-1.0)`**, which apply concurrently. Code may be reused with proper attribution and in compliance with both licenses.
 
 All dependencies are open-source and licensed under permissive licenses. No copyleft (e.g., GPL, AGPL) components are included.

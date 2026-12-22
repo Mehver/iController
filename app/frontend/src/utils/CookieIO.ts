@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 export function setCookie(name: string, value: string | boolean | number, days: number = 7): void {
     let expires = "";

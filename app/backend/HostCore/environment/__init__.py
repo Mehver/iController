@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 """Process composition entrypoint; importing this package performs no detection."""
 
 import threading

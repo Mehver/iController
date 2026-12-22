@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 """Read-only application resources, independent of Qt and the working directory."""
 
 from pathlib import Path

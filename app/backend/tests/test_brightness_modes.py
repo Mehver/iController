@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 """Stdlib/fake tests of mode and thread contracts, not real Qt/GDI rendering."""
 
 import ast

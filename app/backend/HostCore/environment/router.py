@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 """Explicit feature selection. Registration never constructs providers."""
 
 from dataclasses import dataclass

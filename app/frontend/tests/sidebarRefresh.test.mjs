@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 // Execute the actual TSX class/lifecycle code, omitting only JSX render and
 // replacing external imports. No React/MUI install or algorithm copy is needed.
 import {test} from 'node:test';

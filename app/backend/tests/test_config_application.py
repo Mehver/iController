@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 """Production feedback/restart contracts with stdlib fakes; no Qt rendering claim."""
 import ast
 import asyncio

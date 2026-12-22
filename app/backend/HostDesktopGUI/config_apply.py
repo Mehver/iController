@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 """Listening-address application on the GUI thread; IO stays in ServerWorker.
 
 Only a changed Config HOST/PORT can request an automatic restart. One latest

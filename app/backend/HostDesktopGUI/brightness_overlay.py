@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 """GUI-only dimming windows and a bounded, cancellable backend bridge."""
 
 from concurrent.futures import ThreadPoolExecutor

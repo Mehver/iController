@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 """解析 GUI 界面偏好（语言 / 主题）的生效值：配置文件手动值 or 跟随系统。"""
 

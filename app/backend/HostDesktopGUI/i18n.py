@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 """GUI 面板的轻量中英双语支持。
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 """The explicit desktop feature table. All native imports stay inside factories."""
 
 from .router import EnvironmentRouter, UnsupportedFeature
