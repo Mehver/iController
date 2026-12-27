@@ -19,7 +19,7 @@ router, not reconfigure process state.
 `bootstrap.py` is the explicit feature table; there is no plugin discovery.
 Every feature must first declare a safe fallback factory. Its returned provider
 must explicitly inherit `FallbackProvider`; `UnsupportedFeature` already does.
-For example, this registers a feature using the actual router API:
+For example, this registers a feature using the router API:
 
 ```python
 from HostCore.environment import EnvContext

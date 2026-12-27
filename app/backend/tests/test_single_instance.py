@@ -151,12 +151,11 @@ class TestAttemptPrimary:
         lock2.unlock()
 
     def test_error_paths_do_not_return_fake_lock(self, lock_path):
-        """Verify that the LockFailedError path returns (False, None).
+        """Check return-value consistency when a second lock is requested.
 
-        Note: on Linux (fcntl record locks are per-PID) two QLockFile
-        instances in the same process *may* both succeed.  This test
-        documents the expected contract; the actual behaviour on the
-        current platform can be observed but not strictly enforced.
+        On Linux, fcntl record locks are per-PID, so two QLockFile instances in
+        the same process may both succeed. On platforms where the second lock is
+        refused, the result must be (False, None).
         """
         is_primary1, lock1 = attempt_primary(lock_path=lock_path)
         assert is_primary1 is True
@@ -221,20 +220,17 @@ class TestInstanceServer:
     def test_listen_fails_with_invalid_name(self, qapp):
         """listen() must return False for an invalid server name.
 
-        On Linux, QLocalServer uses Unix-domain sockets whose path is
-        limited to ~108 bytes.  A 200-char name reliably triggers a
-        ``Name error`` and ``listen()`` returns ``False``.
-
-        The caller must check this return value — silently ignoring it
-        leads to the "primary running, secondaries silently die" bug.
+        On Linux, QLocalServer uses Unix-domain sockets whose path is limited to
+        ~108 bytes. A 200-character name exceeds that limit and makes listen()
+        fail. Callers must check the return value: otherwise the primary runs
+        without a working activation server and secondary launches cannot reach it.
         """
         bad_name = "x" * 200
         server = InstanceServer(server_name=bad_name, parent=qapp)
         result = server.listen()
         assert result is False, (
-            "listen() should return False for an invalid server name.  "
-            "If this test fails, the platform may handle long names "
-            "differently — investigate before relaxing the assertion."
+            f"listen() returned {result!r}, not False, for a 200-character server name; "
+            "the platform may accept names that exceed the Unix socket path limit."
         )
         # shutdown() after failed listen() must be safe (idempotent).
         server.shutdown()
@@ -295,8 +291,7 @@ class TestInstanceServerSignal:
         # Use QSignalSpy.wait() — blocks until signal fires or timeout.
         received = spy.wait(2000)
         assert received, (
-            "activate_requested was not emitted within 2 seconds.  "
-            "Check that QLocalServer.newConnection is being delivered."
+            "Client connected, but activate_requested was not observed within 2 seconds."
         )
 
         client.disconnectFromServer()
@@ -334,12 +329,14 @@ class TestInstanceServerSignal:
 
 
 class TestBufferedActivation:
-    """Simulate a client connecting after listen() but before
-    the real activate_requested signal is wired to show_from_tray.
-    Activation must be buffered, not silently dropped."""
+    """Exercise the signal-level buffering sequence used by HostDesktopGUI.__init__.
+
+    Connection-before-window-ready capture and replay are modeled locally; this
+    class does not exercise the real startup wiring.
+    """
 
     def test_buffered_activation_preserved(self, qapp, server_name):
-        """Activation before real handler is connected must be recorded."""
+        """Verify the local capture-and-replay sequence preserves a pending activation."""
         server = InstanceServer(server_name=server_name, parent=qapp)
 
         # --- Step 1: buffer handler connected (simulating __init__.py) ---
@@ -369,7 +366,7 @@ class TestBufferedActivation:
             "Buffer handler should have been triggered — activation lost!"
         )
 
-        # --- Step 4: swap to real handler (simulating __init__.py) ---
+        # --- Step 4: disconnect buffer handler and connect replay target ---
         server.activate_requested.disconnect(buffer_handler)
 
         real_activated = [False]

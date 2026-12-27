@@ -73,9 +73,9 @@ def HostDesktopGUI(version: str = "dev"):
     configure_environment(host='qt_gui')
 
     # ── 单实例检查（在 QApplication 之前，避免二实例显示任何窗口）──
-    # _lock 必须保持存活以持有操作系统级文件锁，直到进程退出时自动释放。
-    # 不要删除此变量，即使静态检查工具可能提示"未使用"。
-    # 如果 attempt_primary 返回了 None（权限/未知错误容错），_lock 为 None 无害。
+    # 保持 _lock 引用，避免持有的 QLockFile 被回收而提前释放单实例锁。
+    # 该引用必须保留到进程退出；即使静态检查提示“未使用”也不要删除该变量。
+    # 若 attempt_primary 因权限/未知错误继续作为首实例，_lock 为 None，不影响后续流程。
     is_primary, _lock = attempt_primary()
     if not is_primary:
         notify_primary_and_exit()

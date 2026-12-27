@@ -64,9 +64,10 @@ Details of any failures appear in the tooltip and logs.
 
 ## Development and testing notes
 
-Success is not announced before binding: the GUI worker observes the awaited
-`asyncio.create_server` result on the Hypercorn serve task, resolves the requested
-IPv4/localhost bind and verifies the serving socket's address, family and port.
+Success is not announced before binding. The GUI worker wraps the event loop's
+`create_server` call and checks the server returned to the Hypercorn serve task.
+It resolves the requested IPv4/localhost bind and verifies that a serving socket
+has the expected address, address family and port.
 Wildcard `0.0.0.0` must match a wildcard socket, not merely any socket on that
 port. GUI port zero, IPv6 and Unix listener configurations are not supported by
 this GUI confirmation path. Startup must not have already exited. Quart
@@ -78,9 +79,11 @@ save/reload hint. In-flight automatic restarts still report to the latest save
 merged into that restart. Readiness is not a promise of permanent health.
 
 Combined failures retain all reasons, including independent brightness/runtime
-restart requirements. Brightness application uses generation numbers to distinguish
-old and new operations. Failed pending generations can be retried; already applied
-generations are not cleared again. Reloading calls `Config.init` (which can publish
+restart requirements. A brightness generation identifies a committed mode change:
+the number increments when the mode changes, including when it changes back to an
+earlier value. This lets the GUI ignore completion of an older operation. A failed
+pending generation can be retried; applying an already applied generation does not
+repeat the old mode's cleanup. Reloading calls `Config.init` (which can publish
 a brightness mode generation) before updating and validating GUI fields, so a
 reload failure does not imply that all in-memory changes have been rolled back.
 

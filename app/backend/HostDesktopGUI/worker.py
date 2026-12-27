@@ -138,11 +138,10 @@ class ServerWorker(QObject):
             if stop_requested.is_set():
                 self._shutdown_event.set()
 
-            # Hypercorn 0.16 calls asyncio.start_server only AFTER lifespan
-            # startup and socket binding. Its awaited loop.create_server returns
-            # an actually listening Server. Verify its resolved IPv4 address,
-            # port and serve-task ownership on this private loop, not a lifespan
-            # hook or speculative bind preflight.
+            # Hypercorn 0.16 在 lifespan 启动完成后，于内部 loop 中创建监听 socket；
+            # loop.create_server 返回的 Server 已处于监听状态。这里包装 create_server，
+            # 核对实际 IPv4 地址、端口及 serve 任务归属，确认真实监听 socket 就绪后
+            # 才由 confirm_listener 发布 running 状态。
             create_server = self._loop.create_server
             serve_owner = None
             async def listening_server(*args, **kwargs):

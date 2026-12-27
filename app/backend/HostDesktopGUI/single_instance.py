@@ -157,9 +157,7 @@ def attempt_primary(
         lock_path = _lock_file_path()
     lock = QLockFile(lock_path)
 
-    # We intentionally never mark the lock as "stale" based on age — the OS
-    # automatically releases file locks when the owning process exits (even
-    # on crash), so a lock file from a dead process does not block a new one.
+    # A long-running instance must not be marked stale based on lock file age alone.
     lock.setStaleLockTime(0)
 
     if lock.tryLock(200):

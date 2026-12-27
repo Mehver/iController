@@ -1,7 +1,11 @@
 # SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
-"""Stdlib tests of the production COM boundary using fake native modules."""
+"""Test the production Windows volume controller COM boundary with fakes.
+
+pycaw/comtypes are replaced by fake modules; real COM and audio devices are not
+exercised.
+"""
 
 from pathlib import Path
 import sys
@@ -63,7 +67,7 @@ class WindowsVolumeTests(unittest.TestCase):
         self.endpoint.Release.assert_not_called()
         self.com.CoUninitialize.assert_not_called()
 
-    # Keep the three original regression cases executable without pytest.
+    # These first three unittest cases run without pytest.
     def test_get_volume_uses_and_cleans_up_same_call(self):
         self.assertEqual(self.controller().get_current_volume(), 42)
         self.com.CoInitializeEx.assert_called_once_with(self.com.COINIT_MULTITHREADED)

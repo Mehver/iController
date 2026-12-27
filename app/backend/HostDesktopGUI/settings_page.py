@@ -522,7 +522,7 @@ class SettingsPage(QWidget):
 
     @Slot()
     def reload_from_file(self):
-        """先 core init 发布，再填表/GUI 校验；后续失败保留未确认代次供重试。"""
+        """先执行 Config.init 发布配置，再回填并校验表单；后续失败时保留已发布但尚未成功应用的亮度模式版本，供下次保存重试。"""
         self._begin_operation('reload')
         previous_bind = self._config_bind()
         previous_generation = Config.Brightness.committed()[0]
@@ -535,8 +535,9 @@ class SettingsPage(QWidget):
             if errors:
                 raise ValueError('\n'.join(errors))
         except Exception as error:
-            # init may already have published MODE before later fill/validation
-            # failed. Retain that unconfirmed intent for a same-mode save retry.
+            # Config.init may already have published a new Brightness.MODE before
+            # later form fill/validation fails. Remember that generation so a save
+            # with the same mode still retries brightness application.
             generation = Config.Brightness.committed()[0]
             if generation != previous_generation:
                 self._failed_brightness_generation = generation

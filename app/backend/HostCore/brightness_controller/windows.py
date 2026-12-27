@@ -50,9 +50,9 @@ class WindowsBrightnessController(BaseBrightnessController):
             # committed intent, not the target observed before that wait.
             generation, mode = Config.Brightness.committed()
             Config.Brightness.validate_mode(mode)
-            if overlay_state()[2]:
+            if overlay_state()[2]:  # closing
                 raise RuntimeError('Brightness control is shutting down.')
-            if mode == 1 and overlay_state()[0] is None:
+            if mode == 1 and overlay_state()[0] is None:  # bridge unavailable
                 raise RuntimeError('Overlay brightness requires the desktop GUI; unavailable in CLI.')
             cls._active_mode = mode
             cls._applied_generation = generation
@@ -62,7 +62,7 @@ class WindowsBrightnessController(BaseBrightnessController):
     @classmethod
     def apply_mode(cls):
         with cls._mode_lock:
-            if overlay_state()[2]:
+            if overlay_state()[2]:  # closing
                 return
             try:
                 cls._switch_locked()
@@ -146,7 +146,7 @@ class WindowsBrightnessController(BaseBrightnessController):
     def _operate(self, value=None):
         with self._mode_lock:
             try:
-                if overlay_state()[2]:
+                if overlay_state()[2]:  # closing
                     raise RuntimeError('Brightness control is shutting down.')
                 mode = self._switch_locked()
                 if mode == 0:

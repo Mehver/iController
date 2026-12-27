@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
-"""Stdlib/fake tests of mode and thread contracts, not real Qt/GDI rendering."""
+"""Tests brightness modes, overlay state and threading with fake Qt/GDI/native backends.
+
+Real Qt rendering, GDI gamma ramps and hardware brightness calls are not exercised.
+"""
 
 import ast
 from concurrent.futures import ThreadPoolExecutor

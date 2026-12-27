@@ -6,6 +6,7 @@ from HostCore.infra.files.log_manager import LogManager
 import threading
 
 
+# 以下状态均由 _bridge_lock 保护；_brightness_closing 置 True 后不再复位。
 _bridge_lock = threading.Lock()
 _overlay_bridge = None
 _overlay_cleared = True
@@ -31,6 +32,12 @@ def unregister_overlay_bridge(bridge, *, cleared, closing=False):
 
 
 def overlay_state():
+    """返回 (bridge, cleared, closing) 状态快照。
+
+    bridge 为当前注册的遮罩桥接器（无则为 None）；cleared 表示当前是否已确认
+    没有残留遮罩（注册 bridge 时为 False，注销时记录清理结果）；closing 表示
+    亮度控制正在关闭。
+    """
     with _bridge_lock:
         return _overlay_bridge, _overlay_cleared, _brightness_closing
 

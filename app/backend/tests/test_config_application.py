@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
-"""Production feedback/restart contracts with stdlib fakes; no Qt rendering claim."""
+"""Tests configuration feedback, listener restart and worker state using Qt fakes and local sockets.
+
+Real Qt rendering and Hypercorn serving are not exercised.
+"""
 import ast
 import asyncio
 from dataclasses import FrozenInstanceError
