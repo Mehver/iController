@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
-VERSION = "v0.8.4"
+VERSION = "v0.8.5"
 
 from HostCore.utils.pyinstaller_context import PyInstallerContext
 from HostCore.environment import configure_environment
