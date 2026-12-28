@@ -525,6 +525,7 @@ class MainPage(QWidget):
 
     @Slot(object)
     def on_state_changed(self, st: ServerState):
+        previous = self._state
         self._state = st
         if st.phase == 'starting':
             self._set_busy(True, 'starting')
@@ -539,9 +540,8 @@ class MainPage(QWidget):
 
         if st.running:
             self.status_label.setText(tr("运行中", "Running"))
-            # Keep the credential out of public status strings and the tray tooltip.
-            from HostCore.http_server.access import pairing_url
-            url = pairing_url(st.bind, st.pairing_token, self._local_ip)
+            from HostCore.http_server.access import control_url
+            url = control_url(st.bind, self._local_ip)
             if url is None:
                 self.qr_view.clear()
                 self.qr_url_label.setToolTip('')
@@ -550,8 +550,9 @@ class MainPage(QWidget):
                     'Could not detect a LAN IP. Stop the service and restart it bound to the host’s actual LAN IPv4 address.'))
             else:
                 self.qr_view.set_url(url)
-                self.qr_url_label.setToolTip(tr('私密配对链接，请勿分享。', 'Private pairing link. Do not share.'))
                 self.qr_url_label.setText(url)
+                if not previous.running or previous.request_id != st.request_id:
+                    self.append_log(f'[info] connection URL: {url}\n')
         else:
             self.status_label.setText(tr("已停止", "Stopped"))
             self.qr_view.clear()

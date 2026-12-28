@@ -8,43 +8,42 @@ import socket
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
-from urllib.parse import urlsplit
 
 import pytest
 
 
 @pytest.fixture
-def host(tmp_path):
+def host(tmp_path, monkeypatch):
     desktop, clipboard = Mock(), Mock()
-    # Isolate desktop imports; do not require DISPLAY or touch real input devices.
+    monkeypatch.chdir(tmp_path)
     with patch.dict(sys.modules, pyautogui=desktop, pyperclip=clipboard):
         server = importlib.import_module('HostCore.http_server')
         from HostCore.infra.files.config import Config
         from HostCore.infra.files.log_manager import LogManager
         keyboard = importlib.import_module('HostCore.http_server.route.keyboard')
         (tmp_path / 'index.html').write_text('Controller UI', encoding='utf-8')
-        with patch.multiple(Config.HttpServer, IP_CHECK_MODE='blacklist', IP_BLACKLIST=[]), \
+        with patch.multiple(Config.HttpServer, IP_CHECK_MODE='blacklist', IP_BLACKLIST=[],
+                            IP_WHITELIST=['127.0.0.1', 'localhost'], active=Config.HttpServer.active), \
                 patch.object(LogManager, 'log_console'), patch.object(LogManager, 'log_connection'), \
                 patch.object(keyboard, 'pyautogui', desktop), patch.object(keyboard, 'pyperclip', clipboard):
+            Config.save()
             yield server.HttpServer(str(tmp_path)), desktop, clipboard
 
 
 AUTHORITY = '192.168.1.23:3030'
 ORIGIN = 'http://' + AUTHORITY
+PHONE = '192.168.1.24'
 
 
-async def send(app, path, method='GET', body=None, headers=(), *, auth=False):
+async def send(app, path, method='GET', body=None, headers=(), *, ip=PHONE):
     headers = list(headers)
     if not any(key.lower() == 'host' for key, _ in headers):
         headers.append(('Host', AUTHORITY))
-    if auth:
-        headers.append(('Authorization', f"Bearer {app.extensions['pairing_token']}"))
     return await app.test_client().open(path, method=method, data=body, headers=headers,
-                                        scope_base={'server': ('192.168.1.23', 3030),
-                                                    'client': ('192.168.1.24', 50123)})
+                                        scope_base={'server': ('192.168.1.23', 3030), 'client': (ip, 50123)})
 
 
-def test_all_control_routes_require_auth_before_dispatch(host):
+def test_all_control_routes_direct_same_origin(host):
     app, _, _ = host
 
     async def exercise():
@@ -54,97 +53,147 @@ def test_all_control_routes_require_auth_before_dispatch(host):
             handler = AsyncMock(return_value={'ok': True})
             app.view_functions[rule.endpoint] = handler
             method = 'POST' if 'POST' in rule.methods else 'GET'
-            assert (await send(app, rule.rule, method)).status_code == 401
+            assert (await send(app, rule.rule, method, headers=[('Origin', 'null')])).status_code == 403
             handler.assert_not_awaited()
             content_type = {'/api/touchpad': 'application/octet-stream',
                             '/api/touchpad/reposition': None}.get(rule.rule, 'text/plain')
             headers = [('Content-Type', content_type)] if method == 'POST' and content_type else []
             headers += [('Origin', ORIGIN), ('Referer', ORIGIN + '/'), ('Sec-Fetch-Site', 'same-origin')]
-            assert (await send(app, rule.rule, method, headers=headers, auth=True)).status_code == 200
+            assert (await send(app, rule.rule, method, headers=headers)).status_code == 200
             handler.assert_awaited_once()
 
     asyncio.run(exercise())
 
 
-def test_keyboard_guard_and_paired_desktop_calls(host):
+def test_keyboard_guard_and_desktop_calls(host):
     app, desktop, clipboard = host
-    token = app.extensions['pairing_token']
 
     async def exercise():
         path = '/api/keyboard/pastetext'
         text = [('Content-Type', 'text/plain; charset=UTF-8')]
-        for extra, auth, expected in (
-            ([], False, 401),
-            ([('Authorization', 'Bearer malformed')], False, 401),
-            ([('Authorization', 'Bearer ' + 'A' * 43)], False, 401),
-            ([('Authorization', 'Bearer ' + token)], True, 401),
-            ([('Origin', 'http://other.invalid')], True, 403),
-            ([('Origin', 'null')], True, 403),
-            ([('Referer', 'http://other.invalid/')], True, 403),
-            ([('Host', 'other.invalid:3030'), ('Origin', 'http://other.invalid:3030')], True, 403),
-            ([('Sec-Fetch-Site', 'cross-site')], True, 403),
-        ):
-            res = await send(app, path, 'POST', b'test text', text + extra, auth=auth)
-            assert res.status_code == expected
+        origin = [('Origin', ORIGIN)]
+        for extra in ([], [('Origin', 'http://other.invalid')], [('Origin', 'null')],
+                      origin + [('Referer', 'http://other.invalid/')],
+                      [('Host', 'other.invalid:3030'), ('Origin', 'http://other.invalid:3030')],
+                      origin + [('Sec-Fetch-Site', 'cross-site')]):
+            res = await send(app, path, 'POST', b'test text', text + extra)
+            assert res.status_code == 403
             assert 'Access-Control-Allow-Origin' not in res.headers
             assert res.headers['Cache-Control'] == 'no-store'
-        assert (await send(app, path, 'POST', b'test text', auth=True)).status_code == 415
+        assert (await send(app, path, 'POST', b'a', origin)).status_code == 415
         assert (await send(app, path, 'OPTIONS')).status_code == 403
-        assert (await send(app, '/api/system/info?token=' + token)).status_code == 401
         assert desktop.mock_calls == clipboard.mock_calls == []
-
         with patch('HostCore.http_server.route.keyboard.platform.system', return_value='Windows'):
-            res = await send(app, path, 'POST', b'test text', text, auth=True)
+            res = await send(app, path, 'POST', b'test text', text + origin)
         assert res.status_code == 200
         clipboard.copy.assert_called_once_with('test text')
         desktop.hotkey.assert_called_once_with('ctrl', 'v')
+        app.view_functions['keyboard_pastetext'] = AsyncMock(return_value={'ok': True})
+        assert (await send(app, path, 'POST', b'a', text + [('Sec-Fetch-Site', 'same-origin')])).status_code == 200
 
     asyncio.run(exercise())
 
 
-def test_public_ui_pairing_rotation_and_ip_filter(host):
-    from HostCore.http_server import HttpServer
-    from HostCore.http_server.access import pairing_url
-    from HostCore.infra.files.config import Config
-
+def test_ui_and_plain_url(host):
+    from HostCore.http_server.access import control_url
     app, _, _ = host
-    token = app.extensions['pairing_token']
-    assert Config.HttpServer.HOST == '127.0.0.1'
-    url = urlsplit(pairing_url('0.0.0.0:3030', token, '192.168.1.23'))
-    assert (url.netloc, url.query, url.fragment) == (AUTHORITY, '', 'pair=' + token)
-    assert pairing_url('0.0.0.0:3030', token) is None
-    assert pairing_url('0.0.0.0:3030', token, '') is None
-    assert urlsplit(pairing_url('127.0.0.1:3030', token)).hostname == '127.0.0.1'
-    assert urlsplit(pairing_url('192.168.1.23:3030', token)).hostname == '192.168.1.23'
-
-    async def exercise():
-        res = await send(app, '/')
-        assert res.status_code == 200
-        assert token not in await res.get_data(as_text=True)
-        assert res.headers['Cache-Control'] == 'no-store'
-        assert res.headers['Referrer-Policy'] == 'same-origin'
-        assert "frame-ancestors 'none'" in res.headers['Content-Security-Policy']
-        assert (await send(app, '/', headers=[('Host', 'other.invalid:3030')])).status_code == 403
-        new = HttpServer(app.static_folder)
-        assert new.extensions['pairing_token'] != token
-        path = '/api/system/info'
-        assert (await send(new, path, headers=[('Authorization', 'Bearer ' + token)])).status_code == 401
-        assert (await send(new, path, auth=True)).status_code == 200
-        with patch.multiple(Config.HttpServer, IP_CHECK_MODE='whitelist', IP_WHITELIST=['127.0.0.1']):
-            assert (await send(new, path, auth=True)).status_code == 403
-
-    asyncio.run(exercise())
+    assert control_url('0.0.0.0:3030', '192.168.1.23') == ORIGIN + '/'
+    assert control_url('0.0.0.0:3030') is None
+    assert control_url('0.0.0.0:3030', '') is None
+    assert control_url('127.0.0.1:3030') == 'http://127.0.0.1:3030/'
+    assert control_url(AUTHORITY) == ORIGIN + '/'
+    res = asyncio.run(send(app, '/'))
+    assert res.status_code == 200
+    assert res.headers['Cache-Control'] == 'no-store'
+    assert res.headers['Referrer-Policy'] == 'same-origin'
+    assert "frame-ancestors 'none'" in res.headers['Content-Security-Policy']
+    assert asyncio.run(send(app, '/', headers=[('Host', 'other.invalid:3030')])).status_code == 403
 
 
-def test_cli_no_qr_when_lan_detection_fails(capsys):
-    from HostDesktopCLI.cli_qrcode import url_to_qrcode_print
-
-    with patch('HostDesktopCLI.cli_qrcode.segno.make') as make:
+def test_cli_address_prompt_and_plain_qr(host, capsys):
+    source = (Path(__file__).resolve().parents[1] / 'HostDesktopCLI/__init__.py').read_text(encoding='utf-8')
+    calls = [ast.unparse(node.func) for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
+    assert 'get_address' in calls and 'blacklist' not in source.lower()
+    segno = Mock()
+    with patch.dict(sys.modules, segno=segno):
+        sys.modules.pop('HostDesktopCLI.cli_qrcode', None)
+        from HostDesktopCLI.cli_qrcode import url_to_qrcode_print
         url_to_qrcode_print(None)
-        make.assert_not_called()
-    message = capsys.readouterr().out
-    assert 'actual LAN IPv4' in message
-    assert '127.0.0.1' not in message
+        segno.make.assert_not_called()
+        out = capsys.readouterr().out
+        assert 'actual LAN IPv4' in out and '127.0.0.1' not in out
+        url = ORIGIN + '/'
+        url_to_qrcode_print(url)
+        segno.make.assert_called_once_with(url)
+        out = capsys.readouterr().out
+        assert url in out and 'Control URL:' in out
+
+
+def test_live_save_reload_and_failures(host, capsys):
+    from HostCore.infra.files.config import Config
+    app, _, _ = host
+    http = Config.HttpServer
+    path = Path('config.toml')
+    old = path.read_text()
+    assert 'TOKEN_ENABLED' not in old
+
+    def status():
+        return asyncio.run(send(app, '/api/system/info')).status_code
+
+    assert status() == 200
+    http.IP_BLACKLIST = [PHONE]
+    Config.save()
+    assert status() == 403
+    assert PHONE + ' (blacklisted)' in capsys.readouterr().out
+    http.IP_CHECK_MODE = 'whitelist'
+    http.IP_WHITELIST = [PHONE]
+    with patch.object(Config, '_write', side_effect=OSError('disk full')), pytest.raises(OSError):
+        Config.save()
+    assert status() == 403
+    Config.save()
+    assert status() == 200
+    assert http.active.ip_blacklist == http.active.ip_whitelist == (PHONE,)
+    for invalid in ('IP_CHECK_MODE="bad"', 'IP_BLACKLIST="localhost"', 'IP_WHITELIST=["invalid"]'):
+        path.write_text('[HttpServer]\n' + invalid)
+        with pytest.raises(ValueError):
+            Config.init()
+        assert status() == 200
+    path.write_text('[HttpServer]\nIP_CHECK_MODE="blacklist"')
+    Config.init()
+    assert status() == 403
+    path.write_text(old)
+    Config.init()
+    assert status() == 200
+
+
+def test_legacy_empty_blacklist_remains_explicit(tmp_path, monkeypatch):
+    from HostCore.infra.files.config import Config
+    monkeypatch.chdir(tmp_path)
+    Path('config.yaml').write_text('HttpServer:\n  HOST: 0.0.0.0\n  IP_CHECK_MODE: blacklist\n  IP_BLACKLIST: []\n')
+    http = Config.HttpServer
+    with patch.multiple(http, HOST=http.HOST, IP_CHECK_MODE=http.IP_CHECK_MODE,
+                        IP_BLACKLIST=http.IP_BLACKLIST, IP_WHITELIST=http.IP_WHITELIST, active=http.active):
+        Config.init()
+        assert Path('config.yaml.deprecated').exists()
+        assert Path('config.toml').exists()
+        Config.init()
+        assert http.HOST == '0.0.0.0'
+        assert http.active == ('blacklist', (), ('127.0.0.1', 'localhost'))
+
+
+def test_default_whitelist_exact_loopback_and_ip_first(host, capsys):
+    from HostCore.http_server import HttpServer
+    from HostCore.infra.files.config import Config
+    Config.HttpServer.IP_CHECK_MODE = 'whitelist'
+    Config.save()
+    app = HttpServer(host[0].static_folder)
+    assert capsys.readouterr().out == 'IP whitelist: 127.0.0.1, localhost\n'
+    for ip, status in [('127.0.0.1', 200), ('127.0.0.2', 403), ('::1', 200), (PHONE, 403)]:
+        response = asyncio.run(send(app, '/api/system/info', headers=[('X-Forwarded-For', '127.0.0.1')], ip=ip))
+        assert response.status_code == status
+    assert asyncio.run(send(app, '/')).status_code == 403
+    out = capsys.readouterr().out
+    assert '127.0.0.2 (not whitelisted)' in out and PHONE + ' (not whitelisted)' in out
 
 
 def test_gui_clears_old_qr_and_explains_missing_lan_ip(host):
@@ -156,27 +205,23 @@ def test_gui_clears_old_qr_and_explains_missing_lan_ip(host):
     ns = {'tr': lambda zh, en: en}
     exec(compile(ast.Module(body=[method], type_ignores=[]), str(path), 'exec'), ns)
     page = SimpleNamespace(power_button=Mock(), status_label=Mock(), qr_view=Mock(),
-                           qr_url_label=Mock(), _local_ip=None, _validate_all=Mock())
-    running = SimpleNamespace(phase='running', running=True, bind='0.0.0.0:3030', pairing_token='secret')
+                           qr_url_label=Mock(), _local_ip=None, _validate_all=Mock(),
+                           _state=SimpleNamespace(running=False), append_log=Mock())
+    running = SimpleNamespace(phase='running', running=True, bind='0.0.0.0:3030', request_id=1)
     ns['on_state_changed'](page, running)
     page.qr_view.clear.assert_called_once()
     page.qr_view.set_url.assert_not_called()
-    message = page.qr_url_label.setText.call_args.args[0]
-    assert 'actual LAN IPv4' in message and 'secret' not in message
-
+    assert 'actual LAN IPv4' in page.qr_url_label.setText.call_args.args[0]
     page._local_ip = '192.168.1.23'
     ns['on_state_changed'](page, running)
-    page.qr_view.set_url.assert_called_once_with('http://192.168.1.23:3030/#pair=secret')
-    stopped = SimpleNamespace(phase='stopped', running=False)
-    ns['on_state_changed'](page, stopped)
+    page.qr_view.set_url.assert_called_once_with(ORIGIN + '/')
+    ns['on_state_changed'](page, SimpleNamespace(phase='stopped', running=False))
     assert page.qr_url_label.setText.call_args.args == ('',)
 
 
 def test_hypercorn_wildcard_preserves_accepted_address(host):
     from hypercorn.asyncio import serve
     from hypercorn.config import Config
-
-    app, _, _ = host
 
     async def exercise():
         stop = asyncio.Event()
@@ -185,7 +230,7 @@ def test_hypercorn_wildcard_preserves_accepted_address(host):
             port = probe.getsockname()[1]
         config = Config()
         config.bind = [f'0.0.0.0:{port}']
-        task = asyncio.create_task(serve(app, config, shutdown_trigger=stop.wait))
+        task = asyncio.create_task(serve(host[0], config, shutdown_trigger=stop.wait))
 
         async def get(hostname):
             for _ in range(100):
@@ -199,9 +244,8 @@ def test_hypercorn_wildcard_preserves_accepted_address(host):
             else:
                 pytest.fail('Listener never became ready')
             try:
-                token = app.extensions['pairing_token']
                 writer.write((f'GET /api/system/info HTTP/1.1\r\nHost: {hostname}:{port}\r\n'
-                              f'Authorization: Bearer {token}\r\nConnection: close\r\n\r\n').encode())
+                              'Connection: close\r\n\r\n').encode())
                 await writer.drain()
                 return int((await asyncio.wait_for(reader.readline(), 2)).split()[1])
             finally:

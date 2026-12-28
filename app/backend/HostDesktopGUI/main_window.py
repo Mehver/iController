@@ -223,14 +223,15 @@ class MainWindow(QWidget):
                 self._application_log(f'[error] configuration result display failed: {failure}')
 
     def _apply_configuration(self, request):
+        previous, target = request['previous'], request['target']
         try:
-            self.main_page.sync_config_bind(request['previous'], request['target'])
+            self.main_page.sync_config_bind(previous, target)
             self.apply_gui_prefs()
         except Exception as error:
             self._application_log(f'[error] GUI configuration application failed: {error}')
             self._settings_page.application_error(request['operation'], error)
         try:
-            self._service_apply.apply(request['previous'], request['target'], request['operation'])
+            self._service_apply.apply(previous, target, request['operation'])
         except Exception as error:
             self._application_log(f'[error] service application failed: {error}')
             self._resolve_service(request['operation'], str(error))

@@ -303,6 +303,75 @@ class ControllerTests(NativeHarness):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_security_defaults_are_whitelist_restricted(self):
+        config = config_module().Config
+        self.assertEqual(config.HttpServer.HOST, '0.0.0.0')
+        self.assertEqual(config.HttpServer.IP_CHECK_MODE, 'whitelist')
+        self.assertEqual(config.HttpServer.IP_WHITELIST, ['127.0.0.1', 'localhost'])
+        self.assertEqual(config.HttpServer.IP_BLACKLIST, [])
+
+    def test_http_policy_snapshot_is_immutable_and_independent(self):
+        config = config_module().Config
+        snapshot = config.http_policy()
+        config.HttpServer.IP_CHECK_MODE = 'blacklist'
+        config.HttpServer.IP_BLACKLIST.append('10.0.0.1')
+        config.HttpServer.IP_WHITELIST.append('192.168.1.10')
+        self.assertEqual(snapshot.ip_check_mode, 'whitelist')
+        self.assertEqual(snapshot.ip_blacklist, ())
+        self.assertEqual(snapshot.ip_whitelist, ('127.0.0.1', 'localhost'))
+
+    def test_init_validator_rejects_before_write_and_publish(self):
+        loaded = {'Brightness': {'MODE': 1},
+                  'HttpServer': {'IP_CHECK_MODE': 'blacklist',
+                                 'IP_BLACKLIST': ['bad-ip']}}
+        writer = stub(dump=Mock())
+        module = config_module(stub(load=Mock(return_value=loaded)), writer)
+        module.os.path.exists.return_value = True
+        config = module.Config
+        def validate(candidate):
+            raise ValueError('invalid candidate')
+        with patch('builtins.open', mock_open()), self.assertRaises(ValueError):
+            config.init(validate=validate)
+        self.assertEqual(config.HttpServer.IP_CHECK_MODE, 'whitelist')
+        self.assertEqual(config.HttpServer.IP_BLACKLIST, [])
+        self.assertEqual(config.Brightness.MODE, 0)
+        writer.dump.assert_not_called()
+
+    def test_migration_write_failure_does_not_publish_loaded_values(self):
+        loaded = {'Brightness': {'MODE': 1},
+                  'HttpServer': {'HOST': '0.0.0.0',
+                                 'IP_BLACKLIST': ['10.0.0.1'], 'IP_WHITELIST': ['localhost']}}
+        module = config_module(stub(load=Mock(return_value=loaded)),
+                               stub(dump=Mock(side_effect=OSError('disk full'))))
+        module.os.path.exists.return_value = True
+        config = module.Config
+        config.Brightness.MODE = 0
+        previous = config.HttpServer.active
+        with patch('builtins.open', mock_open()), self.assertRaises(OSError):
+            config.init()
+        self.assertEqual(config.Brightness.MODE, 0)
+        self.assertIs(config.HttpServer.active, previous)
+        self.assertEqual(config.HttpServer.HOST, '0.0.0.0')
+        self.assertEqual(config.HttpServer.IP_BLACKLIST, [])
+        self.assertEqual(config.HttpServer.IP_WHITELIST, ['127.0.0.1', 'localhost'])
+
+    def test_migration_keeps_lists_separate(self):
+        loaded = {'Brightness': {'MODE': 0},
+                  'HttpServer': {'IP_CHECK_MODE': 'blacklist',
+                                 'IP_BLACKLIST': ['10.0.0.1'], 'IP_WHITELIST': ['127.0.0.1', 'localhost']}}
+        writer = stub(dump=Mock())
+        module = config_module(stub(load=Mock(return_value=loaded)), writer)
+        module.os.path.exists.return_value = True
+        config = module.Config
+        with patch('builtins.open', mock_open()):
+            config.init()
+        dumped = writer.dump.call_args.args[0]['HttpServer']
+        self.assertNotIn('TOKEN_ENABLED', dumped)
+        self.assertEqual(dumped['IP_BLACKLIST'], ['10.0.0.1'])
+        self.assertEqual(dumped['IP_WHITELIST'], ['127.0.0.1', 'localhost'])
+        self.assertEqual(config.HttpServer.IP_BLACKLIST, ['10.0.0.1'])
+        self.assertEqual(config.HttpServer.IP_WHITELIST, ['127.0.0.1', 'localhost'])
+
     def test_missing_key_defaults_to_zero_and_saves_number(self):
         module = config_module(stub(load=Mock(return_value={})))
         module.os.path.exists.return_value = True
@@ -594,6 +663,7 @@ class OverlayTests(NativeHarness):
         exec(compile(ast.Module(body=methods, type_ignores=[]), 'settings_mode_feedback', 'exec'), namespace)
         page = Mock()
         page._collect_errors.return_value = []
+        page.ip_mode.currentData.return_value = 'whitelist'
         page.saved = type(self.qt.app.screenAdded)()
         page.brightness_mode_changed = type(self.qt.app.screenAdded)()
         page.save = lambda: namespace['save'](page)

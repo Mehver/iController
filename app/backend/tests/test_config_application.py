@@ -17,6 +17,7 @@ from unittest.mock import Mock, mock_open, patch
 from tests.test_brightness_modes import BACKEND, QtFakes, config_module, load, stub
 
 
+
 class Signal:
     def __init__(self):
         self.slots = []
@@ -35,12 +36,13 @@ def settings_namespace(config, tr=lambda zh, en: en):
     for node in body:
         node.decorator_list = []
     parse = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'parse_ip_list')
+    set_hint = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_set_hint')
     hosts = ast.parse((BACKEND / 'HostDesktopGUI/main_page.py').read_text())
     host_helpers = [n for n in hosts.body if isinstance(n, ast.FunctionDef) and n.name in ('is_valid_ipv4', 'is_valid_bind_host')]
     ns = dict(Config=config, tr=tr, ipaddress=ipaddress, QMessageBox=Mock(), QPlainTextEdit=object,
               i18n=stub(LANG_ZH='zh', LANG_EN='en', system_language=lambda: 'zh'),
               gui_config=stub(THEME_LIGHT='light', THEME_DARK='dark', system_theme=lambda: 'light'))
-    exec(compile(ast.Module(body=[parse, *host_helpers, *body], type_ignores=[]), 'settings_contract', 'exec'), ns)
+    exec(compile(ast.Module(body=[parse, set_hint, *host_helpers, *body], type_ignores=[]), 'settings_contract', 'exec'), ns)
     return ns
 
 
@@ -48,7 +50,8 @@ def attach_feedback(page, config, case=None):
     """Bind real feedback methods to existing brightness-test peers."""
     ns = settings_namespace(config)
     names = ('_form_signature', '_connect_form_edits', '_on_form_edited', '_begin_operation',
-             '_current_operation', '_render_feedback', '_operation_failed', '_log_application_errors', '_config_bind', '_request_application',
+             '_current_operation', '_render_feedback', '_operation_failed', '_log_application_errors',
+             '_config_bind', '_update_ip_mode_warning', '_request_application',
              'resolve_service', 'application_error', 'on_brightness_mode_applied')
     for name in names:
         setattr(page, name, types.MethodType(ns[name], page))
@@ -86,7 +89,11 @@ class Field:
     def setCurrentIndex(self, value): self.raw = value
     def setItemText(self, *args): pass  # Translation does not alter item data.
     def setEnabled(self, value): pass
+    def setVisible(self, value): self.visible = bool(value)
     def setToolTip(self, value): self.tooltip = value
+    def setObjectName(self, value): self._object_name = value
+    def objectName(self): return getattr(self, '_object_name', '')
+    def style(self): return types.SimpleNamespace(unpolish=lambda widget: None, polish=lambda widget: None)
     def setAccessibleDescription(self, value): pass
     def edit(self, value, signal='valueChanged'):
         self.raw = value
@@ -96,7 +103,8 @@ class Field:
 class FeedbackTests(unittest.TestCase):
     def setUp(self):
         self.writer = stub(dump=Mock())
-        self.config = config_module(writer=self.writer).Config
+        self.config_module = config_module(writer=self.writer)
+        self.config = self.config_module.Config
         self.language = ['zh']
         ns = settings_namespace(self.config, lambda zh, en: zh if self.language[0] == 'zh' else en)
         self.ns, self.page = ns, stub()
@@ -109,8 +117,9 @@ class FeedbackTests(unittest.TestCase):
                 if getattr(fn, '__code__', None) and fn.__code__.co_filename == 'settings_contract':
                     setattr(p, name, types.MethodType(fn, p))
         values = dict(lang_follow=True, theme_follow=True, tpad_sensitivity=1, mwheel_sensitivity=1,
-                      mwheel_constant=0, host_edit=self.config.HttpServer.HOST, port_spin=3030, blacklist_edit='',
-                      whitelist_edit='127.0.0.1', log_action=True, log_ips=True,
+                      mwheel_constant=0, host_edit=self.config.HttpServer.HOST, port_spin=3030,
+                      blacklist_edit='',
+                      whitelist_edit='127.0.0.1', ip_mode_warning='', log_action=True, log_ips=True,
                       log_connection=False, log_keyboard=False, hint_label='', brightness_description='')
         for name, value in values.items(): setattr(p, name, Field(value))
         for name, data in (('lang_combo', ['zh', 'en']), ('theme_combo', ['light', 'dark']),
@@ -124,6 +133,7 @@ class FeedbackTests(unittest.TestCase):
         p._pending_brightness_generation = p._failed_brightness_generation = None
         p._set_invalid = lambda *args: None
         p.load_from_config()
+        p._applied_target = p._config_bind()
         p._connect_form_edits()
         p.apply_requested.connect(lambda request: p.resolve_service(request['operation']))
         self.application_log = Mock()
@@ -133,6 +143,71 @@ class FeedbackTests(unittest.TestCase):
     def save(self):
         with patch('builtins.open', mock_open()), patch('builtins.print'):
             self.page.save()
+
+    def test_blacklist_warning_localization_and_save(self):
+        requests = []
+        self.page.apply_requested.slots = [requests.append]
+        self.page.ip_mode.setCurrentIndex(0)  # blacklist
+        self.page._update_ip_mode_warning()
+        self.assertIn('⚠', self.page.ip_mode_warning.text())
+        self.assertIn('不安全', self.page.ip_mode_warning.text())
+        self.assertEqual(self.page.ip_mode_warning.objectName(), 'warningLabel')
+        self.assertTrue(self.page.ip_mode_warning.visible)
+
+        self.assertIn('可控制', self.page.ip_mode_warning.text())
+        self.language[0] = 'en'
+        self.page.retranslate()
+        self.assertIn('Blacklist mode', self.page.ip_mode_warning.text())
+
+        self.page.blacklist_edit.setPlainText('192.168.1.10')
+        self.page.whitelist_edit.setPlainText('127.0.0.1\nlocalhost')
+        self.save()
+        self.assertIn('can control', self.page.ip_mode_warning.text())
+        self.assertEqual(self.config.HttpServer.IP_BLACKLIST, ['192.168.1.10'])
+        self.assertEqual(self.config.HttpServer.IP_WHITELIST, ['127.0.0.1', 'localhost'])
+        self.assertEqual(requests[-1]['previous'], requests[-1]['target'])
+
+        self.language[0] = 'zh'
+        self.page.retranslate()
+        self.page.ip_mode.setCurrentIndex(1)  # whitelist
+        self.page._update_ip_mode_warning()
+        self.assertIn('白名单模式', self.page.ip_mode_warning.text())
+        self.assertNotIn('⚠', self.page.ip_mode_warning.text())
+        self.assertEqual(self.page.ip_mode_warning.objectName(), 'hintLabel')
+        self.assertTrue(self.page.ip_mode_warning.visible)
+
+    def test_brightness_mode_hint_uses_warning_style_for_experimental_mode(self):
+        self.page.brightness_mode.setCurrentIndex(2)
+        self.page._brightness_texts()
+        self.assertIn('⚠', self.page.brightness_description.text())
+        self.assertIn('实验性', self.page.brightness_description.text())
+        self.assertEqual(self.page.brightness_description.objectName(), 'warningLabel')
+
+        self.page.brightness_mode.setCurrentIndex(0)
+        self.page._brightness_texts()
+        self.assertNotIn('⚠', self.page.brightness_description.text())
+        self.assertEqual(self.page.brightness_description.objectName(), 'hintLabel')
+
+    def test_failed_save_restores_ip_and_form_values(self):
+        active = self.config.HttpServer.active
+        self.page.ip_mode.setCurrentIndex(0)
+        self.page.port_spin.edit(4040)
+        self.writer.dump.side_effect = OSError('disk full')
+        self.save()
+        self.assertIs(self.config.HttpServer.active, active)
+        self.assertEqual(self.config.HttpServer.PORT, 3030)
+        self.assertIn('disk full', self.page.hint_label.tooltip)
+
+    def test_ip_lists_preserve_localhost_and_edits_independently(self):
+        self.page.blacklist_edit.setPlainText('localhost\n192.168.1.10')
+        self.page.whitelist_edit.setPlainText('127.0.0.1\nlocalhost')
+        self.page.ip_mode.setCurrentIndex(1)
+        self.save()
+        self.assertEqual(self.config.HttpServer.IP_BLACKLIST, ['localhost', '192.168.1.10'])
+        self.assertEqual(self.config.HttpServer.IP_WHITELIST, ['127.0.0.1', 'localhost'])
+        self.page.load_from_config()
+        self.assertEqual(self.page.blacklist_edit.toPlainText(), 'localhost\n192.168.1.10')
+        self.assertEqual(self.page.whitelist_edit.toPlainText(), '127.0.0.1\nlocalhost')
 
     def test_plain_save_and_reload_have_distinct_success_and_both_notify(self):
         observed = Mock(); self.page.saved.connect(observed)
@@ -248,6 +323,62 @@ class FeedbackTests(unittest.TestCase):
         self.assertIn('服务应用失败', self.page.hint_label.text())
         self.assertNotIn('需要重启应用', self.page.hint_label.text())
 
+    def test_reload_ip_only_publishes_after_form_validation_without_bind_change(self):
+        requests = []
+        self.page.apply_requested.slots = [requests.append]
+        http = self.config.HttpServer
+        old = http.active
+        self.config_module.os.path.exists.return_value = True
+        self.config_module.tomllib.load = Mock(return_value={'HttpServer': {
+            'IP_CHECK_MODE': 'blacklist', 'IP_BLACKLIST': ['192.168.1.4'], 'IP_WHITELIST': []}})
+        load = self.page.load_from_config
+        def fill():
+            self.assertIs(http.active, old)
+            load()
+        self.page.load_from_config = fill
+        with patch('builtins.open', mock_open()):
+            self.page.reload_from_file()
+        self.assertEqual(http.active, ('blacklist', ('192.168.1.4',), ()))
+        self.assertEqual(requests[-1]['previous'], requests[-1]['target'])
+
+    def test_reload_validation_failure_preserves_old_policy_without_publish_or_write(self):
+        requests = []
+        self.page.apply_requested.slots = [requests.append]
+        old_policy = self.config.http_policy()
+        self.config_module.os.path.exists.return_value = True
+        self.config_module.tomllib.load = Mock(return_value={
+            'Brightness': {'MODE': 0},
+            'HttpServer': {'HOST': '127.0.0.1', 'PORT': 3030,
+                           'IP_CHECK_MODE': 'blacklist', 'IP_BLACKLIST': ['not-an-ip'],
+                           'IP_WHITELIST': ['127.0.0.1', 'localhost']},
+        })
+        self.writer.dump.reset_mock()
+        with patch('builtins.open', mock_open()):
+            self.page.reload_from_file()
+        self.assertIn('重新加载失败', self.page.hint_label.text())
+        self.assertEqual(self.config.http_policy(), old_policy)
+        self.writer.dump.assert_not_called()
+        self.assertEqual(requests, [])
+
+    def test_reload_post_publish_failure_restores_old_http_policy(self):
+        requests = []
+        self.page.apply_requested.slots = [requests.append]
+        old_policy = self.config.http_policy()
+        original_fill = self.page._fill_from_config
+        def init(*args, **kwargs):
+            self.config.HttpServer.IP_CHECK_MODE = 'blacklist'
+        def broken_fill():
+            raise ValueError('fill failed after publication')
+        self.config.init = init
+        self.page._fill_from_config = broken_fill
+        try:
+            self.page.reload_from_file()
+        finally:
+            self.page._fill_from_config = original_fill
+        self.assertIn('重新加载失败', self.page.hint_label.text())
+        self.assertEqual(self.config.http_policy(), old_policy)
+        self.assertEqual(requests, [])
+
     def test_reload_published_generation_is_retried_after_fill_or_validation_failure(self):
         for failure in ('fill', 'validation'):
             with self.subTest(failure=failure):
@@ -255,7 +386,7 @@ class FeedbackTests(unittest.TestCase):
                 self.page.brightness_mode.setCurrentIndex(0)
                 self.config.HttpServer.PORT = 3030
                 original_fill = self.page._fill_from_config
-                def init():
+                def init(*args, **kwargs):
                     self.config.Brightness.MODE = 2
                     if failure == 'validation': self.config.HttpServer.PORT = 0
                 def broken_fill():
@@ -286,9 +417,9 @@ class FeedbackTests(unittest.TestCase):
         apply = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_apply_configuration')
         ns = {}; exec(compile(ast.Module(body=[apply], type_ignores=[]), 'main_apply', 'exec'), ns)
         started, stopped = [], []
-        service = ServiceApply(lambda *bind: started.append(bind) or len(started), lambda: stopped.append(True),
+        service = ServiceApply(lambda *target: started.append(target) or len(started), lambda: stopped.append(True),
                                self.page.resolve_service, lambda text: None)
-        service.manual_start('127.0.0.1', 3030)
+        service.manual_start('0.0.0.0', 3030)
         service.on_state(stub(request_id=1, phase='running', running=True, error=''))
         owner = stub(main_page=stub(sync_config_bind=Mock()), apply_gui_prefs=Mock(), _service_apply=service,
                      _settings_page=self.page, _application_log=Mock(), _resolve_service=self.page.resolve_service)
@@ -296,11 +427,44 @@ class FeedbackTests(unittest.TestCase):
         self.page.port_spin.edit(4040); self.save()
         self.assertEqual(stopped, [True]); self.assertEqual(len(started), 1)
         service.on_state(stub(request_id=1, phase='stopped', running=False, error=''))
-        self.assertEqual(started[-1], ('127.0.0.1', 4040))
+        self.assertEqual(started[-1][:2], ('0.0.0.0', 4040))
         service.on_state(stub(request_id=2, phase='running', running=True, error=''))
         self.assertIn('无需重启应用', self.page.hint_label.text())
         self.page.log_ips.edit(False, 'clicked'); self.save()
         self.assertEqual(len(started), 2); self.assertEqual(stopped, [True])
+        self.page.ip_mode.setCurrentIndex(0)  # blacklist policy-only change
+        self.save()
+        self.assertEqual(stopped, [True])
+        self.assertEqual(self.config.HttpServer.active.ip_check_mode, 'blacklist')
+        self.assertIn('无需重启应用', self.page.hint_label.text())
+
+    def test_main_window_bind_rollback_keeps_new_ip_rules(self):
+        tree = ast.parse((BACKEND / 'HostDesktopGUI/main_window.py').read_text())
+        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MainWindow')
+        apply = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_apply_configuration')
+        ns = {}; exec(compile(ast.Module(body=[apply], type_ignores=[]), 'main_apply', 'exec'), ns)
+        started, stopped = [], []
+        service = ServiceApply(lambda *target: started.append(target) or len(started), lambda: stopped.append(True),
+                               self.page.resolve_service, lambda text: None)
+        service.manual_start('0.0.0.0', 3030)
+        service.on_state(stub(request_id=1, phase='running', running=True, error=''))
+        owner = stub(main_page=stub(sync_config_bind=Mock()), apply_gui_prefs=Mock(), _service_apply=service,
+                     _settings_page=self.page, _application_log=Mock(), _resolve_service=self.page.resolve_service)
+        self.page.apply_requested.slots = [lambda request: ns['_apply_configuration'](owner, request)]
+        self.page.port_spin.edit(4040)
+        self.page.whitelist_edit.setPlainText('localhost')
+        self.save()
+        self.assertEqual(stopped, [True]); self.assertEqual(len(started), 1)
+        active = self.config.HttpServer.active
+        self.assertEqual(active.ip_whitelist, ('localhost',))
+        service.on_state(stub(request_id=1, phase='stopped', running=False, error=''))
+        self.assertEqual(started[-1], ('0.0.0.0', 4040))
+        service.on_state(stub(request_id=2, phase='stopped', running=False, error='bind failed'))
+        self.assertEqual(started[-1], ('0.0.0.0', 3030))
+        service.on_state(stub(request_id=3, phase='running', running=True, error=''))
+        self.assertIn('服务应用失败', self.page.hint_label.text())
+        self.assertIn('old service restored', self.page.hint_label.tooltip)
+        self.assertIs(self.config.HttpServer.active, active)
 
     def test_main_panel_config_sync_preserves_custom_choice_and_unsubmitted_port(self):
         tree = ast.parse((BACKEND / 'HostDesktopGUI/main_page.py').read_text())
@@ -337,7 +501,7 @@ class FeedbackTests(unittest.TestCase):
         panel_state.decorator_list = []
         ns = dict(ServerState=object, tr=lambda zh, en: en)
         exec(compile(ast.Module(body=[panel_state], type_ignores=[]), 'panel_health', 'exec'), ns)
-        panel = stub(power_button=Mock(), status_label=Mock(), qr_view=Mock(), qr_url_label=Mock(), _validate_all=Mock())
+        panel = stub(_state=stub(running=True, request_id=2), power_button=Mock(), status_label=Mock(), qr_view=Mock(), qr_url_label=Mock(), _validate_all=Mock())
         panel.on_state_changed = types.MethodType(ns['on_state_changed'], panel)
         tree = ast.parse((BACKEND / 'HostDesktopGUI/main_window.py').read_text())
         cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MainWindow')
@@ -358,10 +522,13 @@ ServiceApply = load('service_apply_test', 'HostDesktopGUI/config_apply.py', {}).
 
 
 class ServiceTests(unittest.TestCase):
-    A, B, C = ('127.0.0.1', 3030), ('0.0.0.0', 4040), ('localhost', 5050)
+    A = ('127.0.0.1', 3030)
+    B = ('0.0.0.0', 4040)
+    C = ('localhost', 5050)
     def setUp(self):
         self.started, self.results, self.events = [], [], []
-        def start(host, port): self.started.append((host, port)); return len(self.started)
+        def start(host, port):
+            self.started.append((host, port)); return len(self.started)
         self.service = ServiceApply(start, lambda: self.events.append('stop'),
                                     lambda *args: self.results.append(args), self.events.append)
     def state(self, phase, error=''):
@@ -381,15 +548,21 @@ class ServiceTests(unittest.TestCase):
         self.state('stopped'); self.assertEqual(self.started, [self.A, self.B])
         self.state('starting'); self.assertEqual(self.results, [])
         self.state('running'); self.assertEqual(self.results[-1], (1, None))
-    def test_failed_bind_restores_old_once_and_keeps_failure_fact(self):
+    def test_failed_bind_restores_old_once_and_explicit_same_target_retries(self):
         self.running(); self.service.apply(self.A, self.B, 1)
         self.state('stopped'); self.state('stopped', 'port occupied')
         self.assertEqual(self.started, [self.A, self.B, self.A])
         self.state('running')
         self.assertIn('old service restored', self.results[-1][1])
+        self.assertEqual(len(self.started), 3)  # No automatic retry loop.
         self.service.apply(self.B, self.B, 2)
-        self.assertIn('port occupied', self.results[-1][1])
-        self.assertEqual(len(self.started), 3)
+        self.assertEqual(len(self.started), 3)  # Waits for current listener stop.
+        self.state('stopped')
+        self.assertEqual(self.started[-1], self.B)
+        self.state('running')
+        self.assertEqual(self.results[-1], (2, None))
+        self.assertIsNone(self.service.degraded)
+
     def test_failed_restore_stops_without_infinite_retry(self):
         self.running(); self.service.apply(self.A, self.B, 1)
         self.state('stopped'); self.state('stopped', 'new bind failed'); self.state('stopped', 'old bind also occupied')
@@ -402,6 +575,29 @@ class ServiceTests(unittest.TestCase):
         self.state('stopped'); self.assertEqual(self.started, [self.A, self.C])
         self.service.apply(self.C, self.C, 3)  # Unrelated latest save waits on same restart.
         self.state('running'); self.assertEqual(self.results[-1], (3, None))
+
+    def test_rapid_bind_changes_merge_latest_without_repeated_stop_or_false_success(self):
+        self.running()
+        self.service.apply(self.A, self.B, 1)
+        self.service.apply(self.B, self.A, 2)
+        self.assertEqual(self.events.count('stop'), 1)
+        self.state('stopped')
+        self.assertEqual(self.started[-1], self.A)
+        self.state('starting')
+        self.assertEqual(self.results, [])
+        self.state('running')
+        self.assertEqual(self.results[-1], (2, None))
+        self.service.apply(self.A, self.A, 3)
+        self.assertEqual(len(self.started), 2)
+        self.assertEqual(self.results[-1], (3, None))
+
+    def test_bind_change_while_starting_waits_and_applies_latest_after_stop(self):
+        self.service.manual_start(*self.A)
+        self.service.apply(self.A, self.B, 1)
+        self.state('stopped')
+        self.assertEqual(self.started, [self.A, self.B])
+        self.state('running')
+        self.assertEqual(self.results[-1], (1, None))
     def test_late_ready_of_old_start_is_still_available_for_one_rollback(self):
         self.service.manual_start(*self.A)
         self.service.apply(self.A, self.B, 1)
@@ -453,6 +649,24 @@ class ServiceTests(unittest.TestCase):
 
 
 class PowerButtonTests(unittest.TestCase):
+    def test_running_logs_same_url_as_qr_once_per_start(self):
+        tree = ast.parse((BACKEND / 'HostDesktopGUI/main_page.py').read_text())
+        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MainPage')
+        method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'on_state_changed')
+        method.decorator_list = []
+        ns = dict(ServerState=object, tr=lambda zh, en: en)
+        exec(compile(ast.Module(body=[method], type_ignores=[]), 'panel_url', 'exec'), ns)
+        url = 'http://192.168.1.2:3030/'
+        panel = stub(_state=stub(running=False, request_id=0), _local_ip='192.168.1.2',
+                     power_button=Mock(), status_label=Mock(), qr_view=Mock(), qr_url_label=Mock(),
+                     _validate_all=Mock(), append_log=Mock())
+        state = stub(phase='running', running=True, request_id=1, bind='0.0.0.0:3030')
+        with patch.dict(sys.modules, {'HostCore.http_server.access': stub(control_url=lambda *args: url)}):
+            ns['on_state_changed'](panel, state)
+            ns['on_state_changed'](panel, state)
+        panel.qr_view.set_url.assert_called_with(url)
+        panel.append_log.assert_called_once_with(f'[info] connection URL: {url}\n')
+
     def test_auto_stopping_button_cancels_through_real_slots_and_repeated_clicks_are_idempotent(self):
         panel_tree = ast.parse((BACKEND / 'HostDesktopGUI/main_page.py').read_text())
         cls = next(n for n in panel_tree.body if isinstance(n, ast.ClassDef) and n.name == 'MainPage')
@@ -499,6 +713,18 @@ class PowerButtonTests(unittest.TestCase):
 
 
 class WorkerTests(unittest.TestCase):
+    def test_main_window_start_signal_forwards_bind_and_request(self):
+        tree = ast.parse((BACKEND / 'HostDesktopGUI/main_window.py').read_text())
+        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MainWindow')
+        queue = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_queue_server_start')
+        ns = {}; exec(compile(ast.Module(body=[queue], type_ignores=[]), 'window_queue', 'exec'), ns)
+        emitted = []
+        owner = stub(_really_quit=False, worker=stub(prepare_start=lambda: 7),
+                     main_page=stub(_set_busy=Mock()),
+                     server_start_requested=stub(emit=lambda *args: emitted.append(args)))
+        self.assertEqual(ns['_queue_server_start'](owner, '127.0.0.1', 3030), 7)
+        self.assertEqual(emitted, [('127.0.0.1', 3030, 7)])
+
     def test_window_quit_waits_via_finished_signal_not_gui_thread_wait(self):
         tree = ast.parse((BACKEND / 'HostDesktopGUI/main_window.py').read_text())
         cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MainWindow')
@@ -534,7 +760,7 @@ class WorkerTests(unittest.TestCase):
         deps = dict(qt.modules)
         deps.update({'hypercorn.config': stub(Config=type('Config', (), {})),
                      'hypercorn.asyncio': stub(serve=serve),
-                     'HostCore.http_server': stub(HttpServer=lambda path: stub(extensions={'pairing_token': 'fixture'})),
+                     'HostCore.http_server': stub(HttpServer=lambda path: stub()),
                      'HostCore.utils.pyinstaller_context': stub(PyInstallerContext=lambda: stub(frontend_resource_path=lambda: '.'))})
         module = load('config_worker_test', 'HostDesktopGUI/worker.py', deps)
         return module.ServerWorker(), deps
@@ -547,6 +773,20 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('address in use', observed[-1].error)
         self.assertIsNone(worker._loop)
         with self.assertRaises(FrozenInstanceError): observed[0].running = True
+    def test_worker_creates_server_without_listener_policy(self):
+        seen = []
+        async def fail(*args, **kwargs): raise OSError('boom')
+        qt = QtFakes(); deps = dict(qt.modules)
+        deps.update({'hypercorn.config': stub(Config=type('Config', (), {})),
+                     'hypercorn.asyncio': stub(serve=fail),
+                     'HostCore.http_server': stub(HttpServer=lambda path: seen.append(path) or stub()),
+                     'HostCore.utils.pyinstaller_context': stub(PyInstallerContext=lambda: stub(frontend_resource_path=lambda: '.'))})
+        module = load('config_worker_bind_test', 'HostDesktopGUI/worker.py', deps)
+        worker = module.ServerWorker()
+        with patch.dict(sys.modules, deps):
+            worker.start_server('127.0.0.1', 3030)
+        self.assertEqual(seen, ['.'])
+
     def test_queued_start_can_be_cancelled_before_native_setup(self):
         serve = Mock()
         worker, deps = self.worker(serve)
@@ -568,15 +808,12 @@ class WorkerTests(unittest.TestCase):
         def state_changed(state):
             if state.running:
                 self.assertTrue(holder['server'].is_serving())
-                self.assertEqual(state.pairing_token, 'fixture')
-                self.assertNotIn('fixture', repr(state))
-                self.assertNotIn('fixture', state.url)
+                self.assertNotIn('#', state.url)
             if state.phase == 'stopped': self.assertIsNone(worker._loop)
             observed.append(state)
         worker.state_changed.connect(state_changed)
         with patch.dict(sys.modules, deps): worker.start_server('127.0.0.1', port)
         self.assertEqual([state.phase for state in observed], ['starting', 'running', 'stopped'])
-        self.assertEqual([state.pairing_token for state in observed], ['', 'fixture', ''])
 
     def test_failure_immediately_after_bind_is_not_announced_as_startup_success(self):
         probe = socket.socket(); probe.bind(('127.0.0.1', 0)); port = probe.getsockname()[1]; probe.close()

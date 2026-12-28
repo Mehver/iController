@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
-"""Listening-address application on the GUI thread; IO stays in ServerWorker.
-
-Only a changed Config HOST/PORT can request an automatic restart. One latest
-target and one old-listener rollback are retained, without polling or blocking.
+"""Listener changes on the GUI thread; IO stays in ServerWorker. One
+latest target and one old-listener rollback are retained, without polling or
+blocking. Automatic retries are never scheduled; an explicit later save/reload
+of the failed target retries once.
 """
 
 
@@ -54,28 +54,31 @@ class ServiceApply:
         if self.phase == 'failed':
             self.complete(operation, dict(message='Service worker could not close its event loop; application restart required.', restart=True))
             return
-        if not self.wanted:
+        retrying = bool(self.degraded and self.degraded[0] == target)
+        if not self.wanted and not retrying:
             self.complete(operation, None)  # Stopped means update parameters only.
             return
-        if previous == target:
+        if retrying:
+            self.degraded = None
+            self.wanted = True  # User explicitly asked to save/reload this failed target again.
+        if previous == target and not retrying:
             if self.restart is not None:
                 self.restart['operation'] = operation  # Wait for the already requested change.
             else:
-                error = self.degraded[1] if self.degraded and self.degraded[0] == target else None
-                self.complete(operation, error)
+                self.complete(operation, None)
             return
         if self.phase == 'running' and self.attempt == target:
             self.degraded = None
             self.complete(operation, None)
             return
         old = self.restart['old'] if self.restart else self.live
-        self.log(f'[info] listener configuration changed to {target[0]}:{target[1]}; clients may disconnect and the old URL may no longer work; follow listener logs and QR\n')
+        self.log(f'[info] listener configuration changed to {target[0]}:{target[1]}; clients may disconnect; follow listener logs and QR\n')
         self.restart = dict(target=target, old=old, operation=operation, restoring=False, error='')
         if self.phase == 'starting' and self.attempt == target:
             return  # The accepted start already targets the new Config; await readiness.
         if self.phase == 'stopped':
             self._launch(target)
-        else:
+        elif self.phase != 'stopping':
             self._stop()
 
     def _failed(self, detail, *, restart_required=False):

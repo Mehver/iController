@@ -10,7 +10,7 @@ def HostDesktopCLI(version='dev'):
     from hypercorn.asyncio import serve
     from HostCore.control_warmup import warmup_controls
     from HostCore.http_server import HttpServer
-    from HostCore.http_server.access import pairing_url
+    from HostCore.http_server.access import control_url
     from HostCore.infra.files.config import Config
     from HostCore.utils.pyinstaller_context import PyInstallerContext
     from HostCore.utils.check_ip import check_ip
@@ -30,7 +30,7 @@ def HostDesktopCLI(version='dev'):
             lan_ip = check_ip()
         except Exception:
             pass  # The QR output explains how to select an address.
-    url_to_qrcode_print(pairing_url(host_ip_address, app.extensions['pairing_token'], lan_ip))
+    url_to_qrcode_print(control_url(host_ip_address, lan_ip))
     hypercorn_config = HypercornConfig()
     hypercorn_config.bind = [host_ip_address]
     asyncio.run(serve(app, hypercorn_config))

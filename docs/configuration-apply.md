@@ -37,17 +37,20 @@ service uses the configuration already loaded in memory; it does not reread the 
 
 ## Address, port and phone connections
 
-Only an **actual change to `HOST` or `PORT` in Settings** triggers an automatic
-restart. Saving other settings does not replace a service address you started
-manually from the main panel. The panel keeps your detected/custom address choice,
-custom IP and any separately edited port. A panel port still equal to the old
-configured port follows the new default. When you change the configured address
-or port, the service uses the new configuration even if the panel has unapplied
-custom values; the panel continues to mark those values as not yet applied.
+Only an **actual change to `HOST` or `PORT` in Settings** triggers an automatic restart. When
+the service is stopped only the configuration is saved and no start is requested.
+Saving other settings does not replace a service address you started manually
+from the main panel. The panel keeps your detected/custom address choice, custom
+IP and any separately edited port. A panel port still equal to the old configured
+port follows the new default. When you change the configured address or port,
+the service uses the new configuration even if the panel has
+unapplied custom values; the panel continues to mark those values as not yet applied.
 
-Automatic restart disconnects clients and invalidates their pairing, even if
-the old listener is restored. Use the updated QR code or
-[private pairing link](control-pairing.md) to reconnect.
+`IP_CHECK_MODE`, `IP_BLACKLIST` and `IP_WHITELIST` take effect together on the
+next request after a successful save or reload, without restarting the listener.
+The lists are independent. Validation or write failure leaves active rules unchanged.
+After a bind change, reconnect using the updated [URL or QR code](control-access.md).
+
 `127.0.0.1`, `localhost` (local clients only) and `0.0.0.0` are supported GUI
 Config bind choices, along with IPv4 addresses. Loopback addresses cannot be used
 by a phone. For `0.0.0.0`, the QR code uses the detected LAN IP.
@@ -58,10 +61,10 @@ GUI startup confirmation does not support port zero, IPv6 or Unix sockets.
 When one save changes both brightness and the service, the result waits for both.
 Details of any failures appear in the tooltip and logs.
 
-- **Port occupied or address unavailable:** correct the address or port and save
-  again. After the old service is restored, saving unchanged settings does not
-  retry the failed address. Change `HOST`/`PORT`, or stop and start the service
-  manually after fixing the cause.
+- **Port occupied, address unavailable or service start failed:** after fixing
+  the cause, saving or reloading the same target again retries once; the
+  automatic flow never loops retries. If the old service was restored, it keeps
+  the newly committed IP rules.
 - **Brightness application failed:** check platform, driver and display support
   for the selected mode, then retry saving or reloading. An application-restart
   hint does not guarantee a fix for driver problems or Gamma calibration.
@@ -89,9 +92,10 @@ restart requirements. A brightness generation identifies a committed mode change
 the number increments when the mode changes, including when it changes back to an
 earlier value. This lets the GUI ignore completion of an older operation. A failed
 pending generation can be retried; applying an already applied generation does not
-repeat the old mode's cleanup. Reloading calls `Config.init` (which can publish
-a brightness mode generation) before updating and validating GUI fields, so a
-reload failure does not imply that all in-memory changes have been rolled back.
+repeat the old mode's cleanup. Reloading validates HOST, PORT and IP lists before
+writing/publishing; validation failure keeps the old HTTP policy.
+`Config.init` can still publish a brightness mode generation for later
+retry, so a reload failure does not imply that every in-memory field rolled back.
 
 Configuration operations have no cross-process lock; avoid editing the same file
 from multiple processes. Unit tests using asyncio test doubles do not replace

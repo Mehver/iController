@@ -18,6 +18,7 @@ from HostCore.http_server.route.brightness import brightness_get
 from HostCore.http_server.route.brightness import brightness_set
 from HostCore.http_server.hook.ip_checker import ip_checker
 from HostCore.http_server.hook.ip_log import ip_log
+from HostCore.infra.files.config import Config
 
 
 def HttpServer(static_folder) -> Quart:
@@ -28,9 +29,12 @@ def HttpServer(static_folder) -> Quart:
     :return: Quart server object.
     """
     app = Quart(__name__, static_folder=static_folder, static_url_path='')
+    policy = Config.HttpServer.active
 
-    protect(app)
+    if policy.ip_check_mode == 'whitelist':
+        print(f"IP whitelist: {', '.join(policy.ip_whitelist)}")
     app.before_request(ip_checker)
+    protect(app)
     app.before_request(ip_log)
 
     @app.route('/')

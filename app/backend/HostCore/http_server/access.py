@@ -2,20 +2,18 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 import ipaddress
-import re
-import secrets
 from urllib.parse import urlsplit
 
 from quart import request
 
 
-def pairing_url(bind: str, token: str, lan_ip: str | None = None) -> str | None:
+def control_url(bind: str, lan_ip: str | None = None) -> str | None:
     host, _, port = bind.rpartition(':')
     if host == '0.0.0.0':
         if not lan_ip:
             return None
         host = lan_ip
-    return f'http://{host}:{port}/#pair={token}'
+    return f'http://{host}:{port}/'
 
 
 def request_origin():
@@ -65,8 +63,6 @@ def same_origin(origin):
 
 
 def protect(app):
-    token = secrets.token_urlsafe(32)
-    app.extensions['pairing_token'] = token
 
     @app.before_request
     async def check_access():
@@ -78,15 +74,11 @@ def protect(app):
         if not same_origin(origin) or request.method == 'OPTIONS':
             return {'error': 'Cross-origin access is not supported'}, 403
 
-        headers = request.headers.getlist('Authorization')
-        match = (re.fullmatch(r'Bearer ([A-Za-z0-9_-]{43})', headers[0], re.IGNORECASE | re.ASCII)
-                 if len(headers) == 1 else None)
-        if match is None or not secrets.compare_digest(match[1], token):
-            return {'error': 'Pairing required'}, 401, {'WWW-Authenticate': 'Bearer realm="iController"'}
-
         # Existing wire formats are intentional (raw text / binary touchpad).
-        # The required Authorization header already makes browser writes non-simple.
         if request.method == 'POST':
+            if not (request.headers.getlist('Origin') == [origin] or
+                    request.headers.getlist('Sec-Fetch-Site') == ['same-origin']):
+                return {'error': 'Same-origin write required'}, 403
             expected = {'/api/touchpad': 'application/octet-stream',
                         '/api/touchpad/reposition': ''}.get(request.path, 'text/plain')
             if len(request.headers.getlist('Content-Type')) > 1 or request.mimetype != expected:

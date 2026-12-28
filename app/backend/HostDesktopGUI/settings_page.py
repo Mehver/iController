@@ -30,12 +30,23 @@ from HostDesktopGUI.i18n import tr
 from HostDesktopGUI.main_page import _make_click_clear_focus, is_valid_bind_host
 
 
+def _set_hint(label: QLabel, text: str, style_name: str):
+    label.setText(text)
+    if label.objectName() != style_name:
+        label.setObjectName(style_name)
+        label.style().unpolish(label)
+        label.style().polish(label)
+
+
 def parse_ip_list(text: str):
     """解析“每行一个 IP”的文本，返回 (ip 列表, 第一个非法行或 None)。"""
     ips = []
     for line in text.splitlines():
         line = line.strip()
         if not line:
+            continue
+        if line == 'localhost':
+            ips.append(line)
             continue
         try:
             ipaddress.ip_address(line)
@@ -67,6 +78,7 @@ class SettingsPage(QWidget):
         self._failed_brightness_generation = None
         self._build_ui()
         self.load_from_config()
+        self._applied_target = self._config_bind()
         self._connect_form_edits()
 
     # ---------------------------------------------------------- 文案注册
@@ -83,6 +95,7 @@ class SettingsPage(QWidget):
         self.theme_combo.setItemText(1, tr("暗色", "Dark"))
         self._brightness_texts()
         self._render_feedback()
+        self._update_ip_mode_warning()
 
     # ------------------------------------------------------------------ UI
 
@@ -155,6 +168,7 @@ class SettingsPage(QWidget):
         self.brightness_description = QLabel()
         self.brightness_description.setObjectName('hintLabel')
         self.brightness_description.setWordWrap(True)
+        self.brightness_description.setContentsMargins(0, 4, 0, 4)
         brightness_form.addRow(self.brightness_description)
         self.brightness_mode.currentIndexChanged.connect(self._brightness_texts)
         self._brightness_texts()
@@ -215,6 +229,7 @@ class SettingsPage(QWidget):
         self._tr_reg(self.port_label.setText, "PORT（端口）", "PORT (Port)")
         http_form.addRow(self.port_label, self.port_spin)
 
+
         self.ip_mode = QComboBox()
         self.ip_mode.addItem("blacklist", "blacklist")
         self.ip_mode.addItem("whitelist", "whitelist")
@@ -222,6 +237,11 @@ class SettingsPage(QWidget):
         self._tr_reg(self.ip_mode_label.setText, "IP_CHECK_MODE（IP 检查模式）",
                      "IP_CHECK_MODE (IP check mode)")
         http_form.addRow(self.ip_mode_label, self.ip_mode)
+        self.ip_mode_warning = QLabel()
+        self.ip_mode_warning.setObjectName("hintLabel")
+        self.ip_mode_warning.setWordWrap(True)
+        self.ip_mode_warning.setContentsMargins(0, 4, 0, 4)
+        http_form.addRow(self.ip_mode_warning)
 
         self.blacklist_edit = self._make_ip_list_edit()
         self.blacklist_label = QLabel()
@@ -325,14 +345,16 @@ class SettingsPage(QWidget):
                 self.theme_follow.isChecked(), self.theme_combo.currentData(),
                 self.brightness_mode.currentData(), self.tpad_sensitivity.value(),
                 self.mwheel_sensitivity.value(), self.mwheel_constant.value(),
-                self.host_edit.text(), self.port_spin.value(), self.ip_mode.currentData(),
-                self.blacklist_edit.toPlainText(), self.whitelist_edit.toPlainText(),
+                self.host_edit.text(), self.port_spin.value(),
+                self.ip_mode.currentData(), self.blacklist_edit.toPlainText(), self.whitelist_edit.toPlainText(),
                 *(box.isChecked() for box in (self.log_action, self.log_ips, self.log_connection, self.log_keyboard)))
 
     def _connect_form_edits(self):
         for combo in (self.lang_combo, self.theme_combo, self.brightness_mode, self.ip_mode):
             combo.activated.connect(self._on_form_edited)
-        for box in (self.lang_follow, self.theme_follow, self.log_action, self.log_ips, self.log_connection, self.log_keyboard):
+        self.ip_mode.activated.connect(self._update_ip_mode_warning)
+        for box in (self.lang_follow, self.theme_follow,
+                    self.log_action, self.log_ips, self.log_connection, self.log_keyboard):
             box.clicked.connect(self._on_form_edited)
         for spin in (self.tpad_sensitivity, self.mwheel_sensitivity, self.mwheel_constant, self.port_spin):
             spin.valueChanged.connect(self._on_form_edited)
@@ -420,7 +442,27 @@ class SettingsPage(QWidget):
             pass  # Preserve an invalid previous value for comparison; never listen on it.
         return str(Config.HttpServer.HOST).strip(), port
 
-    def _request_application(self, previous_bind, previous_generation):
+    def _validate_reload_candidate(self, candidate):
+        http_server = candidate['HttpServer']
+        errors = []
+        if not is_valid_bind_host(str(http_server['HOST'])):
+            errors.append(tr('HOST 必须为 localhost 或合法 IPv4 地址', 'HOST must be localhost or a valid IPv4 address'))
+        port = http_server['PORT']
+        if type(port) is not int or not 1 <= port <= 65534:
+            errors.append(tr('PORT 必须为 1 到 65534 的整数', 'PORT must be an integer from 1 to 65534.'))
+        for name in ('IP_BLACKLIST', 'IP_WHITELIST'):
+            values = http_server[name]
+            text = '\n'.join(map(str, values)) if isinstance(values, (list, tuple)) else str(values)
+            _, bad = parse_ip_list(text)
+            if bad is not None:
+                errors.append(
+                    tr("{name} 中存在非法 IP：{bad}", "{name} contains an invalid IP: {bad}")
+                    .format(name=name, bad=bad)
+                )
+        if errors:
+            raise ValueError('\n'.join(errors))
+
+    def _request_application(self, previous_target, previous_generation):
         op = self._operation
         generation = Config.Brightness.committed()[0]
         changed = previous_generation != generation or self._failed_brightness_generation == generation
@@ -430,10 +472,24 @@ class SettingsPage(QWidget):
                   brightness=self._pending_brightness_generation == generation, generation=generation)
         self._render_feedback()
         self.saved.emit()  # Save and file reload both notify observers.
-        self.apply_requested.emit(dict(operation=op['id'], previous=previous_bind,
-                                       target=self._config_bind()))
+        target = self._config_bind()
+        self.apply_requested.emit(dict(operation=op['id'], previous=previous_target, target=target))
+        self._applied_target = target
         if changed:
             self.brightness_mode_changed.emit(Config.Brightness.MODE)
+
+    def _update_ip_mode_warning(self, *args):
+        blacklist = self.ip_mode.currentData() == 'blacklist'
+        if blacklist:
+            text = tr('⚠ 黑名单模式不安全：未列入黑名单的设备均可控制此主机。',
+                      '⚠ Blacklist mode is unsafe: any device not listed can control this host.')
+            style = 'warningLabel'
+        else:
+            text = tr('白名单模式：仅允许名单中的 IP 连接，其他设备会被拒绝。',
+                      'Whitelist mode: only IPs in the list can connect; other devices are rejected.')
+            style = 'hintLabel'
+        _set_hint(self.ip_mode_warning, text, style)
+        self.ip_mode_warning.setVisible(True)
 
     def resolve_service(self, operation_id, error=None):
         op = self._current_operation(operation_id)
@@ -467,11 +523,13 @@ class SettingsPage(QWidget):
                'Hardware first; SBC/DDC/CI requires hardware and driver support. If all fail, use overlay (GUI only).'),
             tr('仅 GUI 调暗，刻度非物理亮度；0 为最暗档而非保证全黑（遮罩最高 90%）。不保证安全桌面、独占全屏、录屏或 HDR 覆盖。',
                'GUI dimming steps, not measured luminance; 0 is the darkest step, not guaranteed black (90% maximum opacity). Secure desktop, exclusive fullscreen, capture and HDR coverage are not guaranteed.'),
-            tr('实验性；异常退出可能偏色，需要手动校准。',
-               'Experimental; abnormal exits may tint colors and require manual calibration.'),
+            tr('⚠ 实验性；异常退出可能偏色，需要手动校准。',
+               '⚠ Experimental; abnormal exits may tint colors and require manual calibration.'),
         )
-        description = descriptions[max(0, self.brightness_mode.currentIndex())]
-        self.brightness_description.setText(description)
+        index = max(0, self.brightness_mode.currentIndex())
+        description = descriptions[index]
+        _set_hint(self.brightness_description, description,
+                  'warningLabel' if index == 2 else 'hintLabel')
         self.brightness_mode.setAccessibleDescription(description)
 
     def load_from_config(self):
@@ -519,15 +577,24 @@ class SettingsPage(QWidget):
         self._validate_host()
         self._validate_ip_list(self.blacklist_edit)
         self._validate_ip_list(self.whitelist_edit)
+        self._update_ip_mode_warning()
 
     @Slot()
     def reload_from_file(self):
         """先执行 Config.init 发布配置，再回填并校验表单；后续失败时保留已发布但尚未成功应用的亮度模式版本，供下次保存重试。"""
         self._begin_operation('reload')
-        previous_bind = self._config_bind()
+        previous_target = getattr(self, '_applied_target', None)
+        if previous_target is None:
+            previous_target = self._config_bind()
+        self._applied_target = previous_target
         previous_generation = Config.Brightness.committed()[0]
+        previous_http = (
+            Config.HttpServer.HOST, Config.HttpServer.PORT,
+            Config.HttpServer.IP_CHECK_MODE, Config.HttpServer.IP_BLACKLIST,
+            Config.HttpServer.IP_WHITELIST,
+        )
         try:
-            Config.init()
+            policy = Config.init(validate=self._validate_reload_candidate, defer_ip=True)
             self.load_from_config()
             if type(Config.HttpServer.PORT) is not int or not 1 <= Config.HttpServer.PORT <= 65534:
                 raise ValueError('PORT must be an integer from 1 to 65534.')
@@ -535,6 +602,11 @@ class SettingsPage(QWidget):
             if errors:
                 raise ValueError('\n'.join(errors))
         except Exception as error:
+            # Validation runs before Config.init publishes, and any post-publish
+            # form failure still preserves the previously applied HTTP policy.
+            (Config.HttpServer.HOST, Config.HttpServer.PORT,
+             Config.HttpServer.IP_CHECK_MODE, Config.HttpServer.IP_BLACKLIST,
+             Config.HttpServer.IP_WHITELIST) = previous_http
             # Config.init may already have published a new Brightness.MODE before
             # later form fill/validation fails. Remember that generation so a save
             # with the same mode still retries brightness application.
@@ -544,8 +616,9 @@ class SettingsPage(QWidget):
             self._operation_failed(error)
             QMessageBox.critical(self, tr('重新加载失败', 'Reload Failed'), self._operation['failure'])
             return
+        Config.HttpServer.active = policy
         print("[ok] configuration reloaded from config.toml.")
-        self._request_application(previous_bind, previous_generation)
+        self._request_application(previous_target, previous_generation)
 
     @Slot()
     def save(self):
@@ -562,8 +635,22 @@ class SettingsPage(QWidget):
             return
 
         # GUI 偏好（跟随系统时保留手动备选值不变）
-        previous_bind = self._config_bind()
+        previous_target = getattr(self, '_applied_target', None)
+        if previous_target is None:
+            previous_target = self._config_bind()
+        self._applied_target = previous_target
         previous_generation = Config.Brightness.committed()[0]
+        previous_state = {
+            'Gui': (Config.Gui.LANGUAGE_FOLLOW_SYSTEM, Config.Gui.LANGUAGE,
+                    Config.Gui.THEME_FOLLOW_SYSTEM, Config.Gui.THEME),
+            'Control': (Config.Control.TPad_SENSITIVITY, Config.Control.MWheel_SENSITIVITY,
+                        Config.Control.MWheel_CONSTANT),
+            'HttpServer': (Config.HttpServer.HOST, Config.HttpServer.PORT,
+                           Config.HttpServer.IP_CHECK_MODE,
+                           Config.HttpServer.IP_BLACKLIST, Config.HttpServer.IP_WHITELIST),
+            'Log': (Config.Log.SERVER_ACTION_LOG, Config.Log.SERVER_IPS_LOG,
+                    Config.Log.SERVER_CONNECTION_LOG, Config.Log.KEYBOARD_TEXT_LOG),
+        }
         candidate_mode = self.brightness_mode.currentData()
         Config.Gui.LANGUAGE_FOLLOW_SYSTEM = self.lang_follow.isChecked()
         if not self.lang_follow.isChecked():
@@ -590,13 +677,20 @@ class SettingsPage(QWidget):
         try:
             Config.save(brightness_mode=candidate_mode)
         except Exception as e:
+            Config.Gui.LANGUAGE_FOLLOW_SYSTEM, Config.Gui.LANGUAGE, Config.Gui.THEME_FOLLOW_SYSTEM, Config.Gui.THEME = previous_state['Gui']
+            (Config.Control.TPad_SENSITIVITY, Config.Control.MWheel_SENSITIVITY, Config.Control.MWheel_CONSTANT) = previous_state['Control']
+            (Config.HttpServer.HOST, Config.HttpServer.PORT,
+             Config.HttpServer.IP_CHECK_MODE, Config.HttpServer.IP_BLACKLIST,
+             Config.HttpServer.IP_WHITELIST) = previous_state['HttpServer']
+            (Config.Log.SERVER_ACTION_LOG, Config.Log.SERVER_IPS_LOG,
+             Config.Log.SERVER_CONNECTION_LOG, Config.Log.KEYBOARD_TEXT_LOG) = previous_state['Log']
             self._operation_failed(e)
             QMessageBox.critical(self, tr("保存失败", "Save Failed"),
                                  tr("无法写入配置文件：", "Failed to write config file:") + f"\n{e}")
             return
 
         print("[ok] configuration saved to config.toml.")
-        self._request_application(previous_bind, previous_generation)
+        self._request_application(previous_target, previous_generation)
 
     @Slot(int, object)
     def on_brightness_mode_applied(self, generation, error):
