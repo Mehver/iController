@@ -28,8 +28,16 @@ def load(name, relative, dependencies):
     return module
 
 
-def config_module(yaml=None):
-    return load('mode_config_test', 'HostCore/infra/files/config.py', {'yaml': yaml or stub()})
+def config_module(toml=None, writer=None):
+    # Keep Config's filesystem operations isolated from the test runner's cwd.
+    module = load('mode_config_test', 'HostCore/infra/files/config.py', {
+        'yaml': stub(), 'tomli_w': writer or stub(dump=Mock())})
+    module.tomllib = toml or stub(load=Mock())
+    module.os = stub(path=stub(exists=Mock(return_value=False), isfile=Mock(return_value=False)), replace=Mock(), unlink=Mock())
+    temporary = mock_open()()
+    temporary.name = './.config-test.tmp'
+    module.tempfile = stub(NamedTemporaryFile=Mock(return_value=temporary))
+    return module
 
 
 class NativeHarness(unittest.TestCase):
@@ -296,35 +304,38 @@ class ControllerTests(NativeHarness):
 
 class ConfigTests(unittest.TestCase):
     def test_missing_key_defaults_to_zero_and_saves_number(self):
-        yaml = stub(safe_load=Mock(return_value={}), safe_dump=Mock())
-        config = config_module(yaml).Config
+        module = config_module(stub(load=Mock(return_value={})))
+        module.os.path.exists.return_value = True
+        config = module.Config
         config.Brightness.MODE = 2
-        with patch('builtins.open', mock_open()), patch('os.path.exists', return_value=True):
+        with patch('builtins.open', mock_open()):
             config.init()
         self.assertEqual(config.Brightness.MODE, 0)
-        self.assertEqual(yaml.safe_dump.call_args.args[0]['Brightness'], {'MODE': 0})
-        self.assertIs(type(yaml.safe_dump.call_args.args[0]['Brightness']['MODE']), int)
+        self.assertEqual(module.tomli_w.dump.call_args.args[0]['Brightness'], {'MODE': 0})
+        self.assertIs(type(module.tomli_w.dump.call_args.args[0]['Brightness']['MODE']), int)
 
     def test_invalid_modes_in_file_or_save_never_publish(self):
-        yaml = stub(safe_load=Mock(), safe_dump=Mock())
-        config = config_module(yaml).Config
+        module = config_module()
+        module.os.path.exists.return_value = True
+        config = module.Config
         config.Brightness.MODE = 2
         for value in (True, False, None, '0', 0.0, -1, 3, [], {}):
-            yaml.safe_load.return_value = {'Brightness': {'MODE': value}}
-            with patch('builtins.open', mock_open()), patch('os.path.exists', return_value=True):
+            module.tomllib.load.return_value = {'Brightness': {'MODE': value}}
+            with patch('builtins.open', mock_open()):
                 with self.assertRaises(ValueError):
                     config.init()
                 with self.assertRaises(ValueError):
                     config.save(brightness_mode=value)
             self.assertEqual(config.Brightness.MODE, 2)
-        yaml.safe_dump.assert_not_called()
+        module.tomli_w.dump.assert_not_called()
 
     def test_save_failure_and_reload_failure_keep_old_mode(self):
-        yaml = stub(safe_load=Mock(return_value={}), safe_dump=Mock(side_effect=OSError('disk full')))
-        config = config_module(yaml).Config
+        module = config_module(stub(load=Mock(return_value={})), stub(dump=Mock(side_effect=OSError('disk full'))))
+        module.os.path.exists.return_value = True
+        config = module.Config
         config.Brightness.MODE = 1
         committed = config.Brightness.committed()
-        with patch('builtins.open', mock_open()), patch('os.path.exists', return_value=True):
+        with patch('builtins.open', mock_open()):
             with self.assertRaises(OSError):
                 config.save(brightness_mode=2)
             with self.assertRaises(OSError):
@@ -339,10 +350,11 @@ class ConfigTests(unittest.TestCase):
             if not release.wait(2):
                 raise TimeoutError('test barrier')
             return {'Brightness': {'MODE': 1}}
-        yaml = stub(safe_load=parse, safe_dump=Mock())
-        config = config_module(yaml).Config
+        module = config_module(stub(load=parse))
+        module.os.path.exists.return_value = True
+        config = module.Config
         config.Brightness.MODE = 2
-        with patch('builtins.open', mock_open()), patch('os.path.exists', return_value=True), ThreadPoolExecutor(max_workers=1) as executor:
+        with patch('builtins.open', mock_open()), ThreadPoolExecutor(max_workers=1) as executor:
             future = executor.submit(config.init)
             try:
                 self.assertTrue(entered.wait(1))
@@ -597,7 +609,6 @@ class OverlayTests(NativeHarness):
                       n.test.left.attr == '_brightness_overlay')
         owner = stub(_settings_page=page, _brightness_overlay=self.manager)
         exec(compile(ast.Module(body=[wiring], type_ignores=[]), 'main_mode_wiring', 'exec'), {'self': owner})
-        self.config.save.__globals__['yaml'] = stub(safe_dump=Mock())
         return page, namespace
 
     def test_save_signal_executor_and_generation_feedback_hot_apply_without_restart(self):
@@ -716,7 +727,6 @@ class OverlayTests(NativeHarness):
         self.controller().set_brightness(20)
         self.gamma.restore.reset_mock()
         generation = self.config.Brightness.committed()[0]
-        self.config.save.__globals__['yaml'] = stub(safe_dump=Mock())
         self.controller._mode_lock.acquire()
         try:
             with patch('builtins.open', mock_open()):

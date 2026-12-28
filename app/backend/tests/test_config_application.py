@@ -95,8 +95,8 @@ class Field:
 
 class FeedbackTests(unittest.TestCase):
     def setUp(self):
-        self.yaml = stub(safe_dump=Mock())
-        self.config = config_module(self.yaml).Config
+        self.writer = stub(dump=Mock())
+        self.config = config_module(writer=self.writer).Config
         self.language = ['zh']
         ns = settings_namespace(self.config, lambda zh, en: zh if self.language[0] == 'zh' else en)
         self.ns, self.page = ns, stub()
@@ -151,7 +151,7 @@ class FeedbackTests(unittest.TestCase):
         self.assertTrue(self.page.hint_label.tooltip)
         self.ns['QMessageBox'].warning.assert_called_once()
         self.page.host_edit.edit('localhost', 'textEdited')
-        self.yaml.safe_dump.side_effect = OSError('disk full')
+        self.writer.dump.side_effect = OSError('disk full')
         self.save()
         self.assertIn('disk full', self.page.hint_label.tooltip)
         self.config.init = Mock(side_effect=OSError('read denied'))

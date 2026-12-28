@@ -1,10 +1,16 @@
 # Saving and applying configuration
 
-After saving settings or reloading `config.yaml`, the Settings page shows the
+After saving settings or reloading `config.toml`, the Settings page shows the
 result. Most settings take effect without closing the application. Changing the
 service address or port briefly restarts HTTP, so connected phones may disconnect.
 
 [简体中文](configuration-apply.zh-CN.md)
+
+When `config.toml` is absent and a legacy `config.yaml` exists, configuration
+initialization migrates its settings to `config.toml`. If both exist, `config.toml`
+takes precedence. After successful initialization, the legacy file is renamed in
+place to `config.yaml.deprecated`, or `.deprecated.1`, `.deprecated.2`, etc. if
+needed. Rename failures log a warning without blocking initialization.
 
 ## Save and reload
 

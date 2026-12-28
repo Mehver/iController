@@ -346,7 +346,7 @@ class MainPage(QWidget):
     # ------------------------------------------------------------ 参数与校验
 
     def reload_from_config(self):
-        """从 Config（即 config.yaml 的当前值）预填启动参数表单。"""
+        """从内存中的 Config 预填启动参数表单。"""
         self._refresh_host_mode_texts()
         if self.host_mode.currentData() != MODE_CONFIG:
             self.host_mode.setCurrentIndex(0)

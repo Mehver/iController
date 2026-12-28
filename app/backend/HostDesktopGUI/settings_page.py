@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
-"""设置界面：以表单方式编辑外挂配置文件 config.yaml 中的所有配置（含 GUI 语言/主题）。"""
+"""设置界面：以表单方式编辑外挂配置文件 config.toml 中的所有配置（含 GUI 语言/主题）。"""
 
 import ipaddress
 
@@ -46,7 +46,7 @@ def parse_ip_list(text: str):
 
 
 class SettingsPage(QWidget):
-    """config.yaml 配置编辑页。
+    """config.toml 配置编辑页。
 
     持久化后协调界面、亮度与监听应用，并在现有 hint 中报告本次操作结果。
     """
@@ -544,12 +544,12 @@ class SettingsPage(QWidget):
             self._operation_failed(error)
             QMessageBox.critical(self, tr('重新加载失败', 'Reload Failed'), self._operation['failure'])
             return
-        print("[ok] configuration reloaded from config.yaml.")
+        print("[ok] configuration reloaded from config.toml.")
         self._request_application(previous_bind, previous_generation)
 
     @Slot()
     def save(self):
-        """校验并保存：更新内存 Config（运行中服务实时生效）+ 写回 config.yaml。"""
+        """校验并保存：更新内存 Config（运行中服务实时生效）+ 写回 config.toml。"""
         self._begin_operation('save')
         errors = self._collect_errors()
         if errors:
@@ -595,7 +595,7 @@ class SettingsPage(QWidget):
                                  tr("无法写入配置文件：", "Failed to write config file:") + f"\n{e}")
             return
 
-        print("[ok] configuration saved to config.yaml.")
+        print("[ok] configuration saved to config.toml.")
         self._request_application(previous_bind, previous_generation)
 
     @Slot(int, object)

@@ -1,9 +1,14 @@
 # 配置应用指南
 
-在设置页保存配置或从 `config.yaml` 重新加载后，页面会显示应用结果。
+在设置页保存配置或从 `config.toml` 重新加载后，页面会显示应用结果。
 大多数设置无需关闭应用即可生效；修改服务地址或端口时，HTTP 服务会短暂重启，手机端可能暂时断开。
 
 [English](configuration-apply.md)
+
+当 `config.toml` 不存在而旧版 `config.yaml` 存在时，配置初始化会将其设置迁移到
+`config.toml`。两者同时存在时优先使用 `config.toml`。初始化成功后，旧文件会在原目录
+改名为 `config.yaml.deprecated`；如已存在则依次使用 `.deprecated.1`、`.deprecated.2` 等。
+改名失败只记录警告，不阻断初始化。
 
 ## 保存与重新加载
 

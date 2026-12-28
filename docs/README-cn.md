@@ -123,6 +123,8 @@ source venv/bin/activate
 
 GUI 依赖安装命令为 `python -m pip install -r requirements/iControllerGUI.txt`；CLI 则使用 `requirements/iControllerCLI.txt`。`tools/DevPyVenv/` 下的辅助脚本还包含清理操作，使用前请先检查：它们会删除已有虚拟环境、构建产物、日志及仓库根目录的 `config.yaml`。
 
+当前配置文件为 `config.toml`。如果它不存在而旧版 `config.yaml` 存在，配置初始化会将其设置迁移到 `config.toml`；两者同时存在时优先使用 `config.toml`。初始化成功后，旧文件会在原目录改名为 `config.yaml.deprecated`（如已存在则依次使用 `.deprecated.1`、`.deprecated.2` 等）；改名失败只记录警告，不阻断初始化。请注意，此处提及的清理脚本仍可能删除 `config.yaml`。
+
 添加平台相关功能时，可参考[环境路由开发指南（英文）](environment-routing.md)。
 
 ### 3.4 编译 / 打包
