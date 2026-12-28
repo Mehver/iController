@@ -7,7 +7,7 @@
 
 Use GitHub’s [Security → Advisories → Report a vulnerability](https://github.com/Mehver/iController/security/advisories/new) to submit a private report. **Do not open a public issue.** Include the affected version, environment, relevant settings, steps to reproduce and potential impact. Redact sensitive information from logs and screenshots.
 
-I maintain iController as a personal project and cannot promise response or fix times (SLA) or a bounty.
+Thank you for taking the time to report vulnerabilities and help keep iController users safe. I maintain iController on my own, so I can’t promise a bounty or a specific timeline for a response or fix. I appreciate your understanding.
 
 ## Secure access
 

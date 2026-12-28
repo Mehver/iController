@@ -43,6 +43,54 @@ async def send(app, path, method='GET', body=None, headers=(), *, ip=PHONE):
                                         scope_base={'server': ('192.168.1.23', 3030), 'client': (ip, 50123)})
 
 
+@pytest.mark.parametrize('mode', ['blacklist', 'whitelist'])
+def test_ipv6_device_literal_matches_http(host, mode):
+    from HostCore.devices import matches, mark_device
+    from HostCore.infra.files.config import Config
+    app, *_ = host
+    expanded = '2001:0db8:0000:0000:0000:0000:0000:0001'
+    peer = '2001:db8::1'
+    http = Config.HttpServer
+    http.IP_CHECK_MODE = mode
+    http.IP_BLACKLIST = [expanded]
+    http.IP_WHITELIST = [expanded]
+    Config.save()
+    black = mode == 'blacklist'
+    assert not matches(peer, set(http.active.ip_blacklist))
+    assert not matches(peer, set(http.active.ip_whitelist))
+    assert asyncio.run(send(app, '/', ip=peer)).status_code == (200 if black else 403)
+    mark_device(Config, peer, black)
+    assert matches(peer, set(http.active.ip_blacklist)) == black
+    assert matches(peer, set(http.active.ip_whitelist)) != black
+    assert asyncio.run(send(app, '/', ip=peer)).status_code == (403 if black else 200)
+
+
+def test_device_denials_and_live_marks(host):
+    from HostCore.devices import history, mark_device
+    from HostCore.infra.files.config import Config
+    app, *_ = host
+    peer = '192.0.2.14'
+    forged = '192.0.2.15'
+    before = history.snapshot()
+    http = Config.HttpServer
+    mark_device(Config, peer, True)
+    assert http.active.ip_check_mode == 'blacklist'
+    assert asyncio.run(send(app, '/', headers=[('X-Forwarded-For', forged)], ip=peer)).status_code == 403
+    first = history.snapshot()
+    assert first[peer][0] == before.get(peer, (0,))[0] + 1
+    assert first.get(forged) == before.get(forged)
+    mark_device(Config, peer, False)
+    assert peer not in http.active.ip_blacklist and peer in http.active.ip_whitelist
+    assert asyncio.run(send(app, '/', ip=peer)).status_code == 200
+    assert asyncio.run(send(app, '/api/system/info', headers=[('Origin', 'null')], ip=peer)).status_code == 403
+    count, last = history.snapshot()[peer]
+    assert count == first[peer][0] + 2 and last >= first[peer][1]
+    previous = http.active
+    with patch.object(Config, '_write', side_effect=OSError), pytest.raises(OSError):
+        mark_device(Config, peer, True)
+    assert http.active == Config.http_policy() == previous
+
+
 def test_all_control_routes_direct_same_origin(host):
     app, _, _ = host
 

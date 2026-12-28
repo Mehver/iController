@@ -24,6 +24,7 @@ from HostDesktopGUI.gui_prefs import effective_language, effective_theme
 from HostDesktopGUI.i18n import tr
 from HostDesktopGUI.main_page import MainPage
 from HostDesktopGUI.settings_page import SettingsPage
+from HostDesktopGUI.devices_page import DevicesPage
 from HostDesktopGUI.widgets import ZoomView
 from HostDesktopGUI.worker import ServerState, ServerWorker
 from HostDesktopGUI.brightness_overlay import create_brightness_overlay, _log as _brightness_log
@@ -78,17 +79,22 @@ class MainWindow(QWidget):
             self._brightness_overlay = None
             _brightness_log(f'Overlay initialization failed; overlay unavailable: {error}')
 
-        # --- 两个可切换的界面（设置页懒加载，加快首屏显示） ---
+        # --- 顶部导航页面（设置页懒加载，加快首屏显示） ---
         self.main_page = MainPage()
         self._settings_page = None
 
         self.stack = QStackedWidget()
         self.stack.addWidget(self.main_page)
+        self.devices_page = DevicesPage(lambda: self._settings_page)
+        self.stack.addWidget(self.devices_page)
 
         # --- 顶部导航 ---
         self.nav_main = QPushButton(tr("面板", "Panel"))
         self.nav_main.setObjectName("navButton")
         self.nav_main.setCheckable(True)
+        self.nav_devices = QPushButton(tr('连接设备', 'Devices'))
+        self.nav_devices.setObjectName('navButton')
+        self.nav_devices.setCheckable(True)
         self.nav_settings = QPushButton(tr("设置", "Settings"))
         self.nav_settings.setObjectName("navButton")
         self.nav_settings.setCheckable(True)
@@ -96,7 +102,8 @@ class MainWindow(QWidget):
         nav_group = QButtonGroup(self)
         nav_group.setExclusive(True)
         nav_group.addButton(self.nav_main, 0)
-        nav_group.addButton(self.nav_settings, 1)
+        nav_group.addButton(self.nav_devices, 1)
+        nav_group.addButton(self.nav_settings, 2)
         nav_group.idToggled.connect(self._on_nav_toggled)
         self.nav_main.setChecked(True)
 
@@ -106,6 +113,7 @@ class MainWindow(QWidget):
         nav_layout.setContentsMargins(4, 4, 4, 4)
         nav_layout.setSpacing(4)
         nav_layout.addWidget(self.nav_main)
+        nav_layout.addWidget(self.nav_devices)
         nav_layout.addWidget(self.nav_settings)
 
         top_row = QHBoxLayout()
@@ -197,7 +205,7 @@ class MainWindow(QWidget):
     def _on_nav_toggled(self, index: int, checked: bool):
         if not checked:
             return
-        if index == 1:
+        if index == 2:
             self.settings_page  # 触发懒加载
         self.stack.setCurrentIndex(index)
 
@@ -269,6 +277,8 @@ class MainWindow(QWidget):
     def retranslate(self):
         """语言切换后重设本窗口及各界面文案。"""
         self.nav_main.setText(tr("面板", "Panel"))
+        self.nav_devices.setText(tr('连接设备', 'Devices'))
+        self.devices_page.retranslate()
         self.nav_settings.setText(tr("设置", "Settings"))
         self.action_show.setText(tr("显示主窗口", "Show"))
         self.action_quit.setText(tr("退出程序", "Quit"))

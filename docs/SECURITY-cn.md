@@ -7,7 +7,7 @@
 
 请通过 GitHub 的 [Security → Advisories → Report a vulnerability](https://github.com/Mehver/iController/security/advisories/new) 私密提交报告，**不要创建公开 Issue**。请提供受影响的版本、运行环境、相关配置、复现步骤及潜在影响。附上日志或截图前，请隐去敏感信息。
 
-iController 是我个人维护的项目，不承诺响应或修复时限（SLA），也不承诺提供漏洞赏金。
+衷心感谢您抽出时间报告漏洞，守护用户的安全。iController 由我个人维护，恕我无法承诺提供漏洞赏金或给出具体的响应及修复时限。感谢您的理解。
 
 ## 安全访问
 

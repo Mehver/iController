@@ -2,21 +2,19 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 # -*- mode: python ; coding: utf-8 -*-
 
-from PyInstaller.utils.hooks import collect_all
 from pathlib import Path
-qt_datas, qt_binaries, qt_hiddenimports = collect_all("PySide6")
 
 a = Analysis(
     ['../iController.py'],
     pathex=['..'],
-    binaries = qt_binaries + [],
-    datas = qt_datas + [
+    binaries = [],
+    datas = [
         ('../../../app/frontend/build', 'app/frontend/build/'),
         ('../HostCore', 'HostCore/'),
         ('../HostDesktopCLI', 'HostDesktopCLI/'),
         ('../HostDesktopGUI', 'HostDesktopGUI/')
     ],
-    hiddenimports = qt_hiddenimports + [],
+    hiddenimports = ['PySide6.QtCore', 'PySide6.QtGui', 'PySide6.QtWidgets', 'PySide6.QtNetwork'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[str(Path(SPECPATH) / 'host_gui.py')],

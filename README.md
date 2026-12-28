@@ -122,9 +122,9 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
-Install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI. The helper scripts in `tools/DevPyVenv/` also perform cleanup, so review them before use; they remove existing environments, build output, logs and the repository-root `config.yaml`.
+Install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI. The Windows helper in `tools/DevPyVenv/` refuses to replace an existing environment.
 
-The current configuration file is `config.toml`. If it is absent and a legacy `config.yaml` exists, configuration initialization migrates its settings to `config.toml`. If both exist, `config.toml` takes precedence. After successful initialization, the legacy file is renamed in place to `config.yaml.deprecated` (or `.deprecated.1`, `.deprecated.2`, etc. if needed). Failure to rename logs a warning but does not block initialization. Note that the cleanup scripts mentioned here can still delete `config.yaml`.
+The current configuration file is `config.toml`. If it is absent and a legacy `config.yaml` exists, configuration initialization migrates its settings to `config.toml`. If both exist, `config.toml` takes precedence. After successful initialization, the legacy file is renamed in place to `config.yaml.deprecated` (or `.deprecated.1`, `.deprecated.2`, etc. if needed). Failure to rename logs a warning but does not block initialization.
 
 For platform-specific development, see the [environment routing guide](docs/environment-routing.md).
 
@@ -132,7 +132,7 @@ For platform-specific development, see the [environment routing guide](docs/envi
 
 After building the frontend and installing backend dependencies, run `pyinstaller pyinstaller/iControllerGUI.spec` or `pyinstaller pyinstaller/iControllerCLI.spec` from `app/backend` in the activated environment. Build on the target operating system; building locally does not imply that current macOS releases are supported.
 
-The `.bat` and `.sh` helpers in `tools/DevTestBuild/` automate frontend and backend builds and require Docker. **They delete existing environments, build output, logs, frontend dependencies (`node_modules`), local pnpm stores (`.pnpm-store`) and the repository-root `config.yaml` before building. Back up any settings you need first.** Python 3.10.10 is the recommended version; other 3.10.x versions have had compatibility issues.
+Copy the source to a Windows local disk before running `tools/DevTestBuild/PyInstallerGUI.bat` or `PyInstallerCLI.bat`. These require Docker and use the default `python` (try Python 3.10.10). They install frontend dependencies with the frozen lockfile and create a fresh `local-build-*` directory for the environment and PyInstaller output, without deleting configuration or logs. The frontend build and dependency directories are updated in the source copy. Remove unwanted build directories manually after checking their contents. The GUI build checks the four Qt modules before packaging.
 
 ## 4 Built With / Tech Stack
 

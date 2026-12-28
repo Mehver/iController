@@ -1,21 +1,13 @@
-cd /d %~dp0
-cd ../../
-
-find . -type d -name "__pycache__" -prune -exec rm -rf {} +
-find . -type f -name "*.toc" -exec rm -f {} +
-rm -f config.yaml
-rm -rf dist
-rm -rf build
-rm -rf "app/backend/build"
-rm -rf "app/backend/dist"
-rm -rf venv
-rm -rf "app/backend/venv"
-rm -rf logs
-
-cd app/backend
-
-python -m venv venv
-call venv\Scripts\activate
-pip install -r ./requirements/iControllerGUI.txt
-
-pause
+@echo off
+setlocal
+pushd "%~dp0..\..\app\backend" || exit /b 1
+if exist venv (echo venv already exists; refusing to replace it. & popd & exit /b 1)
+python -m venv venv || goto fail
+venv\Scripts\python.exe -m pip install -r requirements\iControllerGUI.txt || goto fail
+venv\Scripts\python.exe -c "from PySide6 import QtCore, QtGui, QtWidgets, QtNetwork" || goto fail
+popd
+exit /b 0
+:fail
+echo Environment setup failed; partial venv retained.
+popd
+exit /b 1

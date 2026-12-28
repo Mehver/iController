@@ -3,6 +3,6 @@ docker run -it --rm ^
   -v "%cd%\..\..:/docker" ^
   -w /docker/app/frontend ^
   node:22-bullseye ^
-  bash -c "corepack enable && corepack prepare pnpm --activate && pnpm install && bash"
+  bash -c "corepack enable && corepack prepare pnpm@11.17.0 --activate && pnpm install --frozen-lockfile && bash"
 
 pause
