@@ -113,7 +113,7 @@ def test_ui_and_plain_url(host):
 def test_cli_address_prompt_and_plain_qr(host, capsys):
     source = (Path(__file__).resolve().parents[1] / 'HostDesktopCLI/__init__.py').read_text(encoding='utf-8')
     calls = [ast.unparse(node.func) for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Call)]
-    assert 'get_address' in calls and 'blacklist' not in source.lower()
+    assert 'get_address' in calls and 'print_config_warnings' not in calls
     segno = Mock()
     with patch.dict(sys.modules, segno=segno):
         sys.modules.pop('HostDesktopCLI.cli_qrcode', None)
@@ -127,6 +127,86 @@ def test_cli_address_prompt_and_plain_qr(host, capsys):
         segno.make.assert_called_once_with(url)
         out = capsys.readouterr().out
         assert url in out and 'Control URL:' in out
+
+
+def test_startup_status_warns_for_blacklist_and_experimental_brightness(host, capsys):
+    from HostCore.http_server import HttpServer
+    from HostCore.infra.files.config import Config
+    helper = Config.http_policy({'IP_CHECK_MODE': 'blacklist', 'IP_BLACKLIST': ['10.0.0.1', '192.168.1.20'],
+                                 'IP_WHITELIST': ['127.0.0.1']})
+    divider = '=' * 60 + '\n'
+    previous_mode = Config.Brightness.MODE
+    try:
+        with patch.object(Config.HttpServer, 'active', helper):
+            Config.Brightness.MODE = 0
+            HttpServer(host[0].static_folder)
+            assert capsys.readouterr().out == (
+                divider
+                + '⚠ Blacklist mode is unsafe: any device not listed can control this host.\n'
+                + 'IP blacklist: [10.0.0.1], [192.168.1.20]\n'
+                + 'Brightness mode 0: Hardware first, overlay fallback.\n'
+                + divider
+            )
+            Config.Brightness.MODE = 2
+            HttpServer(host[0].static_folder)
+            assert capsys.readouterr().out == (
+                divider
+                + '⚠ Blacklist mode is unsafe: any device not listed can control this host.\n'
+                + 'IP blacklist: [10.0.0.1], [192.168.1.20]\n'
+                + 'Brightness mode 2: Gamma (experimental)\n'
+                + '⚠ Experimental; abnormal exits may tint colors and require manual calibration.\n'
+                + divider
+            )
+
+        whitelist = Config.http_policy({'IP_CHECK_MODE': 'whitelist', 'IP_BLACKLIST': [],
+                                        'IP_WHITELIST': ['127.0.0.1', 'localhost']})
+        with patch.object(Config.HttpServer, 'active', whitelist):
+            HttpServer(host[0].static_folder)
+            assert capsys.readouterr().out == (
+                divider
+                + 'Whitelist mode: only IPs in the list can connect; other devices are rejected.\n'
+                + 'IP whitelist: [127.0.0.1], [localhost]\n'
+                + 'Brightness mode 2: Gamma (experimental)\n'
+                + '⚠ Experimental; abnormal exits may tint colors and require manual calibration.\n'
+                + divider
+            )
+    finally:
+        Config.Brightness.MODE = previous_mode
+
+
+def test_startup_status_cli_only_warns_for_brightness_mode_one(host, capsys, monkeypatch):
+    import HostCore.http_server as http_server_module
+    from HostCore.http_server import HttpServer
+    from HostCore.infra.files.config import Config
+    whitelist = Config.http_policy({'IP_CHECK_MODE': 'whitelist', 'IP_BLACKLIST': [],
+                                    'IP_WHITELIST': ['127.0.0.1', 'localhost']})
+    divider = '=' * 60 + '\n'
+    previous_mode = Config.Brightness.MODE
+    try:
+        Config.Brightness.MODE = 1
+        with patch.object(Config.HttpServer, 'active', whitelist):
+            monkeypatch.setattr(http_server_module, 'get_environment_context',
+                                lambda: SimpleNamespace(host='cli'))
+            HttpServer(host[0].static_folder)
+            out = capsys.readouterr().out
+            assert out == (
+                divider
+                + 'Whitelist mode: only IPs in the list can connect; other devices are rejected.\n'
+                + 'IP whitelist: [127.0.0.1], [localhost]\n'
+                + 'Brightness mode 1: Overlay (dim only).\n'
+                + '⚠ Brightness mode 1 is unavailable in CLI: overlay brightness requires the desktop GUI; '
+                  'use mode 0 or 2, or run the GUI build.\n'
+                + divider
+            )
+
+            monkeypatch.setattr(http_server_module, 'get_environment_context',
+                                lambda: SimpleNamespace(host='qt_gui'))
+            HttpServer(host[0].static_folder)
+            out = capsys.readouterr().out
+            assert 'Brightness mode 1: Overlay (dim only).' in out
+            assert 'unavailable in CLI' not in out
+    finally:
+        Config.Brightness.MODE = previous_mode
 
 
 def test_live_save_reload_and_failures(host, capsys):
@@ -187,7 +267,13 @@ def test_default_whitelist_exact_loopback_and_ip_first(host, capsys):
     Config.HttpServer.IP_CHECK_MODE = 'whitelist'
     Config.save()
     app = HttpServer(host[0].static_folder)
-    assert capsys.readouterr().out == 'IP whitelist: 127.0.0.1, localhost\n'
+    assert capsys.readouterr().out == (
+        '=' * 60 + '\n'
+        + 'Whitelist mode: only IPs in the list can connect; other devices are rejected.\n'
+        + 'IP whitelist: [127.0.0.1], [localhost]\n'
+        + 'Brightness mode 0: Hardware first, overlay fallback.\n'
+        + '=' * 60 + '\n'
+    )
     for ip, status in [('127.0.0.1', 200), ('127.0.0.2', 403), ('::1', 200), (PHONE, 403)]:
         response = asyncio.run(send(app, '/api/system/info', headers=[('X-Forwarded-For', '127.0.0.1')], ip=ip))
         assert response.status_code == status

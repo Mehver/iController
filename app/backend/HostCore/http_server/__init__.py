@@ -19,6 +19,40 @@ from HostCore.http_server.route.brightness import brightness_set
 from HostCore.http_server.hook.ip_checker import ip_checker
 from HostCore.http_server.hook.ip_log import ip_log
 from HostCore.infra.files.config import Config
+from HostCore.environment import get_environment_context
+
+
+def _format_ip_list(entries):
+    return ', '.join(f'[{entry}]' for entry in entries) or '[]'
+
+
+def _print_startup_status(policy):
+    messages = []
+    if policy.ip_check_mode == 'whitelist':
+        messages.append('Whitelist mode: only IPs in the list can connect; other devices are rejected.')
+        messages.append(f"IP whitelist: {_format_ip_list(policy.ip_whitelist)}")
+    elif policy.ip_check_mode == 'blacklist':
+        messages.append('⚠ Blacklist mode is unsafe: any device not listed can control this host.')
+        messages.append(f"IP blacklist: {_format_ip_list(policy.ip_blacklist)}")
+
+    brightness_messages = {
+        0: 'Brightness mode 0: Hardware first, overlay fallback.',
+        1: 'Brightness mode 1: Overlay (dim only).',
+        2: 'Brightness mode 2: Gamma (experimental)',
+    }
+    brightness = Config.Brightness.MODE
+    if brightness in brightness_messages:
+        messages.append(brightness_messages[brightness])
+    if brightness == 1 and get_environment_context().host == 'cli':
+        messages.append('⚠ Brightness mode 1 is unavailable in CLI: overlay brightness requires the desktop GUI; '
+                        'use mode 0 or 2, or run the GUI build.')
+    if brightness == 2:
+        messages.append('⚠ Experimental; abnormal exits may tint colors and require manual calibration.')
+    if messages:
+        divider = '=' * 60
+        print(divider)
+        print('\n'.join(messages))
+        print(divider)
 
 
 def HttpServer(static_folder) -> Quart:
@@ -30,9 +64,7 @@ def HttpServer(static_folder) -> Quart:
     """
     app = Quart(__name__, static_folder=static_folder, static_url_path='')
     policy = Config.HttpServer.active
-
-    if policy.ip_check_mode == 'whitelist':
-        print(f"IP whitelist: {', '.join(policy.ip_whitelist)}")
+    _print_startup_status(policy)
     app.before_request(ip_checker)
     protect(app)
     app.before_request(ip_log)
