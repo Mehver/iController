@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from HostCore.infra.files.config import Config
 from HostDesktopGUI.i18n import tr
 from HostDesktopGUI.worker import ServerState
-from HostDesktopGUI.widgets import LogView, PowerButton, QRCodeView
+from HostDesktopGUI.widgets import LinkLabel, LogView, PowerButton, QRCodeView
 
 # 绑定地址模式（对应 CLI 问卷的 4 个选项）
 MODE_CONFIG = "config"
@@ -166,6 +166,7 @@ class MainPage(QWidget):
             )
         self._validate_all()  # 重新生成内联提示
         self.qr_view.apply_theme()  # 占位提示文案
+        self._link = self._url  # 同步复制提示语言
 
     def apply_theme(self):
         """主题切换后刷新自绘/独立配色组件。"""
@@ -287,11 +288,11 @@ class MainPage(QWidget):
         self.qr_view = QRCodeView()
         qr_layout.addWidget(self.qr_view, 1)
 
-        self.qr_url_label = QLabel("")
+        self.qr_url_label = LinkLabel("")
         self.qr_url_label.setObjectName("hintLabel")
         self.qr_url_label.setAlignment(Qt.AlignCenter)
         self.qr_url_label.setWordWrap(True)
-        self.qr_url_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self._link = None
         qr_layout.addWidget(self.qr_url_label)
 
         # 上半行：手动布置三个正方形区域（详见 _TopRow）
@@ -516,6 +517,8 @@ class MainPage(QWidget):
         self.start_requested.emit(host, port)
 
     def _set_busy(self, busy: bool, kind: str = "", *, auto_cancel=False):
+        if busy:
+            self._link = None
         self._busy = busy
         self._busy_kind = kind
         self._auto_stop_cancellable = bool(busy and kind == 'stopping' and auto_cancel)
@@ -523,10 +526,30 @@ class MainPage(QWidget):
             self.status_label.setText(self._busy_text())
         self._update_power_enabled()
 
+    @property
+    def _link(self):
+        return self._url
+
+    @_link.setter
+    def _link(self, url):
+        self._url = url
+        for widget in (self.qr_view, self.qr_url_label):
+            widget.set_action(self._copy_link if url else None, tr('点击复制', 'Click to copy'))
+
+    def _copy_link(self):
+        if not self._link or not self._state.running or self._busy:
+            return
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QCursor
+        from PySide6.QtWidgets import QApplication, QToolTip
+        QApplication.clipboard().setText(self._link)
+        QToolTip.showText(QCursor.pos(), tr('已复制', 'Copied'), self, QRect(), 1100)
+
     @Slot(object)
     def on_state_changed(self, st: ServerState):
         previous = self._state
         self._state = st
+        self._link = None
         if st.phase == 'starting':
             self._set_busy(True, 'starting')
             return
@@ -542,7 +565,7 @@ class MainPage(QWidget):
             self.status_label.setText(tr("运行中", "Running"))
             from HostCore.http_server.access import control_url
             url = control_url(st.bind, self._local_ip)
-            if url is None:
+            if not url:
                 self.qr_view.clear()
                 self.qr_url_label.setToolTip('')
                 self.qr_url_label.setText(tr(
@@ -551,6 +574,7 @@ class MainPage(QWidget):
             else:
                 self.qr_view.set_url(url)
                 self.qr_url_label.setText(url)
+                self._link = url
                 if not previous.running or previous.request_id != st.request_id:
                     self.append_log(f'[info] connection URL: {url}\n')
         else:

@@ -15,8 +15,6 @@ from PySide6.QtWidgets import (
     QGraphicsView,
     QLabel,
     QPlainTextEdit,
-    QSizePolicy,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -33,7 +31,8 @@ class LogView(QPlainTextEdit):
         self.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.setMaximumBlockCount(8000)  # 限制行数，避免无限增长
 
-        font = QFont("Courier New")
+        font = QFont()
+        font.setFamilies(['Consolas', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', 'monospace'])
         font.setStyleHint(QFont.Monospace)
         self.setFont(font)
 
@@ -60,7 +59,38 @@ class LogView(QPlainTextEdit):
         self.moveCursor(QTextCursor.End)
 
 
-class QRCodeView(QWidget):
+class Clickable:
+    _action = None
+    _pressed = False
+
+    def set_action(self, action, hint=''):
+        self._action = action
+        self.setToolTip(hint if action else '')
+        self.setCursor(Qt.PointingHandCursor if action else Qt.ArrowCursor)
+        if not action:
+            self._pressed = False
+
+    def mousePressEvent(self, event):
+        if self._action and event.button() == Qt.LeftButton:
+            self._pressed = True
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._pressed and event.button() == Qt.LeftButton:
+            self._pressed = False
+            if self.rect().contains(event.pos()) and self._action:
+                self._action()
+        else:
+            super().mouseReleaseEvent(event)
+
+
+class LinkLabel(Clickable, QLabel):
+    pass
+
+
+class QRCodeView(Clickable, QWidget):
     """快速链接二维码组件。
 
     segno 原生支持输出 PNG（纯 Python 实现，无额外依赖），
@@ -71,60 +101,63 @@ class QRCodeView(QWidget):
         super().__init__(parent)
         self._pixmap = QPixmap()
 
-        self._label = QLabel()
+        self.setMinimumSize(96, 96)
+        self._label = QLabel(self)
+        self._label.setObjectName('qrSurface')
+        self._label.setAttribute(Qt.WA_TransparentForMouseEvents)
         self._label.setAlignment(Qt.AlignCenter)
-        self._label.setMinimumSize(96, 96)
-        self._label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self._label)
+        self._label.setWordWrap(True)
 
         self.clear()
 
     def set_url(self, url: str):
         """根据 URL 生成并显示二维码。"""
         try:
-            buf = io.BytesIO()
-            segno.make(url).save(buf, kind="png", scale=8, border=2)
-            pixmap = QPixmap()
-            pixmap.loadFromData(buf.getvalue())
+            # Keep the encoded symbol, not the URL, for theme changes.
+            self._symbol = segno.make(url)
+            self._recolor()
         except Exception:
-            pixmap = QPixmap()
-
-        if pixmap.isNull():
             self.clear()
-            return
+
+    def _recolor(self):
+        colors = palette()
+        buf = io.BytesIO()
+        self._symbol.save(buf, kind='png', scale=8, border=4,
+                          dark=colors['qr_fg'], light=colors['qr_bg'])
+        pixmap = QPixmap()
+        if not pixmap.loadFromData(buf.getvalue()):
+            raise ValueError('Invalid QR image')
         self._pixmap = pixmap
         self._render()
 
     def clear(self):
         """清除二维码，显示占位提示。"""
-        p = palette()
+        self._symbol = None
         self._pixmap = QPixmap()
         self._label.setPixmap(QPixmap())
-        self._label.setText(tr("服务启动后\n显示二维码", "QR code appears\nwhen running"))
-        self._label.setStyleSheet(
-            f"color: {p['placeholder_fg']};"
-            f" border: 1px dashed {p['placeholder_border']}; border-radius: 8px;"
-        )
+        self._label.setText(self._placeholder())
+
+    def _placeholder(self):
+        return tr("服务启动后\n显示二维码", "QR code appears\nwhen running")
 
     def apply_theme(self):
-        """主题/语言切换后刷新占位样式（二维码图片本身黑白配色，无需重绘）。"""
         if self._pixmap.isNull():
-            self.clear()
+            self._label.setText(self._placeholder())
+        else:
+            self._recolor()
 
     def _render(self):
         if self._pixmap.isNull():
             return
-        self._label.setStyleSheet("")
         self._label.setPixmap(
             self._pixmap.scaled(
-                self._label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
+                self._label.contentsRect().size(), Qt.KeepAspectRatio, Qt.FastTransformation
             )
         )
 
     def resizeEvent(self, event):
+        side = min(self.width(), self.height())
+        self._label.setGeometry((self.width() - side) // 2, (self.height() - side) // 2, side, side)
         self._render()
         super().resizeEvent(event)
 
@@ -164,20 +197,16 @@ class PowerButton(QAbstractButton):
         rect = QRectF(margin, margin, side - 2 * margin, side - 2 * margin)
 
         # 背景圆
+        role = 'running' if self._running else 'power_off_bg'
         if not self.isEnabled():
-            bg = QColor(p["power_disabled_bg"])
-        elif self._running:
-            bg = QColor(p["running"])
-        else:
-            bg = QColor(p["power_off_bg"])
-        if self.isEnabled():
-            if self.isDown():
-                bg = bg.darker(115)
-            elif self.underMouse():
-                bg = bg.darker(108)
+            role = 'power_disabled_bg'
+        elif self.isDown():
+            role += '_pressed'
+        elif self.underMouse():
+            role += '_hover'
 
         painter.setPen(Qt.NoPen)
-        painter.setBrush(bg)
+        painter.setBrush(QColor(p[role]))
         painter.drawEllipse(rect)
 
         # 电源符号：顶部留缺口的圆弧 + 竖线

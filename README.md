@@ -122,9 +122,9 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
-Install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI. The Windows helper in `tools/DevPyVenv/` refuses to replace an existing environment.
+Install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI. The helper scripts in `tools/DevPyVenv/` also perform cleanup, so review them before use; they remove existing environments, build output, logs and the repository-root `config.yaml`.
 
-The current configuration file is `config.toml`. If it is absent and a legacy `config.yaml` exists, configuration initialization migrates its settings to `config.toml`. If both exist, `config.toml` takes precedence. After successful initialization, the legacy file is renamed in place to `config.yaml.deprecated` (or `.deprecated.1`, `.deprecated.2`, etc. if needed). Failure to rename logs a warning but does not block initialization.
+The current configuration file is `config.toml`. If it is absent and a legacy `config.yaml` exists, configuration initialization migrates its settings to `config.toml`. If both exist, `config.toml` takes precedence. After successful initialization, the legacy file is renamed in place to `config.yaml.deprecated` (or `.deprecated.1`, `.deprecated.2`, etc. if needed). Failure to rename logs a warning but does not block initialization. Note that the cleanup scripts mentioned here can still delete `config.yaml`.
 
 For platform-specific development, see the [environment routing guide](docs/environment-routing.md).
 

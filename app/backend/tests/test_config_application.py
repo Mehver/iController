@@ -3,6 +3,8 @@
 
 Real Qt rendering and Hypercorn serving are not exercised.
 """
+from __future__ import annotations
+
 import ast
 import asyncio
 from dataclasses import FrozenInstanceError

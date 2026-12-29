@@ -3,7 +3,7 @@
 
 """主窗口：顶部导航切换“面板 / 设置”两个界面，系统托盘，stdout 重定向到日志组件。"""
 
-from PySide6.QtCore import QObject, Qt, QThread, QTimer, Signal, Slot
+from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -131,6 +131,11 @@ class MainWindow(QWidget):
 
         # --- 后台 worker + 线程 ---
         self.worker = ServerWorker(version=version)
+        self.devices_page.target = self.worker.registration_target
+        # ZoomView embeds the stack in a graphics proxy, not the native window.
+        self.devices_page.host_active = lambda: (
+            self.isVisible() and self.isActiveWindow() and not self.isMinimized()
+            and self.stack.currentWidget() is self.devices_page)
         self.thread = QThread(self)
         self.worker.moveToThread(self.thread)
         self._service_apply = ServiceApply(self._queue_server_start, self._stop_for_apply,
@@ -273,6 +278,7 @@ class MainWindow(QWidget):
             app.setStyleSheet(gui_config.build_stylesheet())
         self.zoom.apply_theme()
         self.main_page.apply_theme()
+        self.devices_page.apply_theme()
 
     def retranslate(self):
         """语言切换后重设本窗口及各界面文案。"""
@@ -362,6 +368,19 @@ class MainWindow(QWidget):
             self._service_apply.quit()
         except Exception as error:
             self._application_log(f'[error] quit cancellation failed: {error}')
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if (event.type() in (QEvent.ActivationChange, QEvent.WindowStateChange)
+                and hasattr(self, 'devices_page')):
+            if self.isMinimized() or not self.isActiveWindow():
+                self.devices_page.suspend_registration()
+            elif self.devices_page.isVisible():
+                self.devices_page._tick()
+
+    def hideEvent(self, event):
+        self.devices_page.suspend_registration()
+        super().hideEvent(event)
 
     def closeEvent(self, event):
         """

@@ -131,7 +131,7 @@ GUI 依赖安装命令为 `python -m pip install -r requirements/iControllerGUI.
 
 构建前端并安装后端依赖后，在已激活虚拟环境的 `app/backend` 目录执行 `pyinstaller pyinstaller/iControllerGUI.spec` 或 `pyinstaller pyinstaller/iControllerCLI.spec`。请在目标操作系统上打包；能在本地构建不代表当前版本提供 macOS 支持。
 
-`tools/DevTestBuild/` 下的 `.bat` 和 `.sh` 脚本可自动构建前后端，需要 Docker。**这些脚本会在构建前删除已有虚拟环境、构建产物、日志、前端依赖（`node_modules`）、本地 pnpm 存储（`.pnpm-store`）及仓库根目录的 `config.yaml`，请先备份需要保留的配置。** 推荐使用 Python 3.10.10；其他部分 3.10.x 版本曾出现兼容性问题。
+先将源码复制到 Windows 本地磁盘，再运行 `tools/DevTestBuild/PyInstallerGUI.bat` 或 `PyInstallerCLI.bat`。脚本需要 Docker，使用默认 `python`（可先尝试 Python 3.10.10），以前端锁文件冻结模式安装依赖，并在新的 `local-build-*` 目录中创建环境和 PyInstaller 产物，不删除配置或日志。源码副本中的前端构建和依赖目录会被更新；确认内容后可手动删除不需要的构建目录。GUI 打包前会检查四个 Qt 模块。
 
 ## 4 使用的技术栈
 

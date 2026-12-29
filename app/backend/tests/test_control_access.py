@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
+from __future__ import annotations
+
 import asyncio
 import ast
 import importlib
@@ -33,6 +35,92 @@ def host(tmp_path, monkeypatch):
 AUTHORITY = '192.168.1.23:3030'
 ORIGIN = 'http://' + AUTHORITY
 PHONE = '192.168.1.24'
+
+
+@pytest.mark.parametrize('mode', ['blacklist', 'whitelist'])
+def test_registration(host, mode):
+    from HostCore.devices import mark_device
+    from HostCore.infra.files.config import Config
+    app, *_ = host
+    http = Config.HttpServer
+    http.IP_CHECK_MODE = mode
+    mark_device(Config, PHONE, True)
+    session = app.registration
+    save = Mock(side_effect=lambda peer: mark_device(Config, peer, False))
+
+    async def post(token, origin=ORIGIN):
+        return (await send(app, '/api/register', 'POST', token.encode(), [
+            ('Origin', origin), ('Content-Type', 'text/plain;charset=UTF-8'),
+            ('Content-Length', '43'), ('X-Forwarded-For', '192.0.2.1')])).status_code
+
+    async def exercise():
+        for path in ('/', '/api/system/info', '/register/', '/api/register'):
+            assert (await send(app, path)).status_code == 403
+        for path in ('/register', '/register.js'):
+            assert (await send(app, path)).status_code == 200
+        assert PHONE in http.active.ip_blacklist
+        session.reset(True, AUTHORITY)
+        token, _ = session.tick(save)
+        assert await post(token, 'https://example.org') == 403
+        assert await post('!' * 43) == 403
+        requests = asyncio.gather(post(token), post(token))
+        while not requests.done():
+            await asyncio.sleep(.005)
+            session.tick(save)
+        assert sorted(await requests) == [204, 403]
+        save.assert_called_once_with(PHONE)
+        assert await post(token) == 403
+        assert session.tick(save)[0] != token
+        assert PHONE not in http.active.ip_blacklist and PHONE in http.active.ip_whitelist
+        assert http.active.ip_check_mode == mode
+        assert (await send(app, '/')).status_code == 200
+    asyncio.run(exercise())
+
+
+def test_registration_grace_period_http(host, monkeypatch):
+    from HostCore.devices import mark_device
+    from HostCore.infra.files.config import Config
+    app, *_ = host
+    now = 100
+    monkeypatch.setattr('HostCore.registration.monotonic', lambda: now)
+    session = app.registration
+    save = Mock(side_effect=lambda peer: mark_device(Config, peer, False))
+
+    async def post(token):
+        return (await send(app, '/api/register', 'POST', token.encode(), [
+            ('Origin', ORIGIN), ('Content-Type', 'text/plain;charset=UTF-8'),
+            ('Content-Length', '43'), ('X-Forwarded-For', '192.0.2.1')])).status_code
+
+    async def submit(token):
+        task = asyncio.create_task(post(token))
+        while not task.done():
+            await asyncio.sleep(.005)
+            session.tick(save)
+        return await task
+
+    async def exercise():
+        nonlocal now
+        session.reset(True, AUTHORITY)
+        old, _ = session.tick(save)
+        now += 60 + 1
+        assert await submit(old) == 204
+        fresh = session.token
+        assert fresh != old
+        save.assert_called_once_with(PHONE)
+        assert await post(old) == 403
+
+        save.reset_mock()
+        session.reset(True, AUTHORITY)
+        expired, _ = session.tick(save)
+        now += 60 + 3
+        assert await post(expired) == 403
+        fresh, _ = session.tick(save)
+        assert fresh != expired
+        assert await submit(fresh) == 204
+        save.assert_called_once_with(PHONE)
+        assert await post(expired) == 403
+
+    asyncio.run(exercise())
 
 
 async def send(app, path, method='GET', body=None, headers=(), *, ip=PHONE):
@@ -345,12 +433,42 @@ def test_gui_clears_old_qr_and_explains_missing_lan_ip(host):
     ns['on_state_changed'](page, running)
     page.qr_view.clear.assert_called_once()
     page.qr_view.set_url.assert_not_called()
+    assert page._link is None
     assert 'actual LAN IPv4' in page.qr_url_label.setText.call_args.args[0]
     page._local_ip = '192.168.1.23'
     ns['on_state_changed'](page, running)
     page.qr_view.set_url.assert_called_once_with(ORIGIN + '/')
+    assert page._link == ORIGIN + '/'
     ns['on_state_changed'](page, SimpleNamespace(phase='stopped', running=False))
     assert page.qr_url_label.setText.call_args.args == ('',)
+    assert page._link is None
+
+
+def test_quick_link_copy_uses_current_url_only(monkeypatch):
+    path = Path(__file__).resolve().parents[1] / 'HostDesktopGUI/main_page.py'
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MainPage')
+    cls.bases = []
+    cls.body = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ('_link', '_copy_link')]
+    ns = {'tr': lambda zh, en: en}
+    exec(compile(ast.Module(body=[cls], type_ignores=[]), str(path), 'exec'), ns)
+    qt = Mock()
+    for module in ('QtCore', 'QtGui', 'QtWidgets'):
+        monkeypatch.setitem(sys.modules, 'PySide6.' + module, qt)
+    page = ns['MainPage']()
+    page._state = SimpleNamespace(running=True)
+    page._busy = False
+    page.qr_view, page.qr_url_label = Mock(), Mock()
+    page._link = ORIGIN + '/'
+    for widget in (page.qr_view, page.qr_url_label):
+        action, hint = widget.set_action.call_args.args
+        assert hint == 'Click to copy'
+        action()
+        qt.QApplication.clipboard().setText.assert_called_with(ORIGIN + '/')
+    assert qt.QToolTip.showText.call_count == 2
+    page._link = None
+    action()
+    assert qt.QApplication.clipboard().setText.call_count == 2
 
 
 def test_hypercorn_wildcard_preserves_accepted_address(host):

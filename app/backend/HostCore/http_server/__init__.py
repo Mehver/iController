@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
-from quart import Quart, send_from_directory
+from quart import Quart, request, send_from_directory
+from HostCore.registration import Registration
 from HostCore.http_server.access import protect
 from HostCore.http_server.route.dpad import dpad
 from HostCore.http_server.route.keyboard import keyboard_buttons
@@ -68,6 +69,38 @@ def HttpServer(static_folder) -> Quart:
     app.before_request(ip_checker)
     protect(app)
     app.before_request(ip_log)
+    app.registration = Registration()
+
+    @app.get('/register')
+    async def register_page():
+        return ('<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width">'
+                '<title>iController</title><body>请重新扫码 / Please scan again.'
+                '<script src="/register.js"></script>', 200, {'Cache-Control': 'no-store'})
+
+    @app.get('/register.js')
+    async def register_script():
+        return ('''(async () => {
+          const token = location.hash.slice(1);
+          history.replaceState(null, '', '/register');
+          if (!/^[A-Za-z0-9_-]{43}$/.test(token) || document.prerendering) return;
+          if (document.hidden) await new Promise(resolve =>
+            document.addEventListener('visibilitychange', resolve, {once:true}));
+          if (document.hidden) return;
+          document.body.textContent = '正在注册 / Registering…';
+          try {
+            const response = await fetch('/api/register', {method:'POST', body:token,
+              mode:'same-origin', redirect:'error'});
+            if (response.status === 204) return location.replace('/');
+          } catch {}
+          document.body.textContent = '注册失败，请重新扫码 / Registration failed. Scan again.';
+        })();''', 200, {'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store'})
+
+    @app.post('/api/register')
+    async def register_device():
+        if request.content_length == 43 and await app.registration.submit(
+                await request.get_data(), request.remote_addr, request.host.lower()):
+            return '', 204
+        return '', 403
 
     @app.route('/')
     async def index():

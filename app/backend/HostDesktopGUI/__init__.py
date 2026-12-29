@@ -51,7 +51,9 @@ def create_splash(version: str = "") -> QSplashScreen:
     painter.end()
 
     splash = QSplashScreen(pixmap, Qt.WindowStaysOnTopHint)
-    splash.setFont(QFont("", 10))
+    font = QApplication.font()
+    font.setPointSize(10)
+    splash.setFont(font)
     return splash
 
 
@@ -85,6 +87,9 @@ def HostDesktopGUI(version: str = "dev"):
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setStyle("Fusion")
+    font = app.font()
+    font.setFamilies(list(gui_config.UI_FONTS))
+    app.setFont(font)
 
     # 创建 IPC 服务器（首实例监听）。
     # 在 listen() 之前先连接一个缓冲处理器：_window_ref 尚未创建，

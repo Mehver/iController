@@ -35,6 +35,7 @@ class ServerWorker(QObject):
         self._loop: asyncio.AbstractEventLoop | None = None
         self._shutdown_event: asyncio.Event | None = None
         self._state = ServerState()
+        self.registration = None
         self._control_lock = threading.Lock()
         self._request_counter = self._pending_id = 0
         self._stop_requested = threading.Event()
@@ -125,6 +126,7 @@ class ServerWorker(QObject):
 
             static_folder = PyInstallerContext().frontend_resource_path()
             app = HttpServer(static_folder)
+            self.registration = getattr(app, 'registration', None)
 
             hypercorn_config = HypercornConfig()
             hypercorn_config.bind = [bind]
@@ -185,6 +187,9 @@ class ServerWorker(QObject):
             self.log.emit(f'[error] {action} on [{bind}]: {exc}\n')
             error = str(exc) or type(exc).__name__
         finally:
+            if self.registration is not None:
+                self.registration.reset()
+                self.registration = None
             if self._loop is not None:
                 try:
                     for server in listeners:
@@ -219,6 +224,8 @@ class ServerWorker(QObject):
         """停止服务。由 GUI 线程直接调用（worker 线程正阻塞在 asyncio loop 中）。"""
         with self._control_lock:
             self._stop_requested.set()
+        if (registration := self.registration) is not None:
+            registration.reset()
         loop, event = self._loop, self._shutdown_event
         if loop is not None and event is not None:
             self.log.emit("[info] stopping server...\n")
@@ -228,6 +235,12 @@ class ServerWorker(QObject):
             except RuntimeError:
                 # loop 已关闭（服务刚好自行退出）
                 pass
+
+    def registration_target(self):
+        state = self._state
+        if state.running and not self._stop_requested.is_set():
+            return self.registration, state.bind
+        return None, ''
 
     def state(self) -> ServerState:
         return self._state

@@ -8,6 +8,11 @@ from HostCore.infra.files.config import Config
 
 async def ip_checker():
     history.record(request.remote_addr)
+    if (request.method, request.path, request.endpoint) in {
+        ('GET', '/register', 'register_page'), ('GET', '/register.js', 'register_script'),
+        ('POST', '/api/register', 'register_device'),
+    }:
+        return
     policy = Config.HttpServer.active
     client_ip = request.remote_addr
     if policy.ip_check_mode == "blacklist":
