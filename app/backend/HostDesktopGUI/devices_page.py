@@ -1,14 +1,29 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 from datetime import datetime
 from ipaddress import ip_address
+from itertools import accumulate
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMessageBox, QPushButton,
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtWidgets import (QGroupBox, QHeaderView, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from HostCore.devices import history, mark_device, matches
 from HostCore.infra.files.config import Config
 from HostDesktopGUI.i18n import tr
+
+
+def _scale(width):
+    font = 12 if width < 900 else 13 if width < 1200 else 14 if width < 1500 else 15
+    return font, max(6, min(16, round(width / 104)))
+
+
+def _columns(width, minimums):
+    weights = (25, 15, 24, 16, 20)
+    # Keep proportions even when the table needs horizontal scrolling.
+    for minimum, weight in zip(minimums, weights):
+        width = max(width, (100 * minimum + weight - 1) // weight)
+    edges = [round(width * percent / 100) for percent in accumulate(weights, initial=0)]
+    return [right - left for left, right in zip(edges, edges[1:])]
 
 
 class DeviceRow(QTreeWidgetItem):
@@ -24,21 +39,80 @@ class DevicesPage(QWidget):
         self.settings = settings
         self.rows = {}
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 12, 16, 16)
+        self.group = QGroupBox()
+        layout.addWidget(self.group)
+        content = QVBoxLayout(self.group)
+        content.setContentsMargins(12, 24, 12, 12)
+        content.setSpacing(10)
         self.note = QLabel()
-        layout.addWidget(self.note)
+        self.note.setObjectName('hintLabel')
+        self.note.setWordWrap(True)
+        content.addWidget(self.note)
         self.table = QTreeWidget()
+        self.table.setObjectName('devicesTable')
         self.table.setRootIsDecorated(False)
+        self.table.setMouseTracking(True)
+        self.table.setHorizontalScrollMode(QTreeWidget.ScrollPerPixel)
         self.table.setColumnCount(5)
-        self.table.setColumnWidth(0, 180)
-        self.table.setColumnWidth(2, 175)
-        self.table.setColumnWidth(3, 130)
-        self.table.header().setMinimumSectionSize(90)
+        header = self.table.header()
+        header.setStretchLastSection(False)
+        header.setMinimumSectionSize(0)
+        header.setSectionResizeMode(QHeaderView.Fixed)
         self.table.setSortingEnabled(True)
         self.table.sortItems(2, Qt.DescendingOrder)
-        layout.addWidget(self.table)
+        content.addWidget(self.table, 1)
+        self.empty = QLabel()
+        self.empty.setObjectName('hintLabel')
+        self.empty.setAlignment(Qt.AlignCenter)
+        self.empty.setAttribute(Qt.WA_TransparentForMouseEvents)
+        QVBoxLayout(self.table.viewport()).addWidget(self.empty)
+        self._metrics = None
+        self._resize = QTimer(self, singleShot=True)
+        self._resize.timeout.connect(self._fit_table)
+        self.table.installEventFilter(self)
+        self.table.viewport().installEventFilter(self)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.retranslate()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Resize:
+            self._resize.start(0)
+        return super().eventFilter(watched, event)
+
+    def _fit_table(self):
+        # Scrollbars change the viewport, not the typography breakpoint.
+        font, gap = _scale(self.table.width())
+        if self._metrics != (font, gap):
+            self._metrics = font, gap
+            self.setStyleSheet(f'''
+                QGroupBox, QLabel#hintLabel, QTreeWidget#devicesTable,
+                QHeaderView, QHeaderView::section, QPushButton {{ font-size: {font}px; }}
+                QHeaderView::section {{ padding: {gap - 2}px {gap}px; }}
+                QTreeWidget#devicesTable::item {{ padding: 0 {gap}px; }}
+                QPushButton {{ padding: {gap // 2}px {gap}px; }}
+            ''')
+            self.group.layout().setSpacing(gap)
+            for row in self.rows.values():
+                self._fit_actions(row)
+
+        text = self.table.fontMetrics().horizontalAdvance
+        minimums = (text('255.255.255.255') + 2 * gap + 8,
+                    text('Requests') + 2 * gap + 24,
+                    text('8888-88-88 88:88:88') + 2 * gap + 8,
+                    text('Blacklist / Whitelist') + 2 * gap + 8,
+                    text('Blacklist') + text('Whitelist') + 7 * gap + 12)
+        for column, width in enumerate(_columns(self.table.viewport().width(), minimums)):
+            self.table.setColumnWidth(column, width)
+
+    def _fit_actions(self, row):
+        _, gap = self._metrics or (13, 10)
+        actions = self.table.itemWidget(row, 4)
+        bar = actions.layout()
+        bar.setContentsMargins(gap, gap // 2, gap, gap // 2)
+        bar.setSpacing(gap // 2 + 1)
+        row.setSizeHint(4, actions.sizeHint())
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -50,6 +124,8 @@ class DevicesPage(QWidget):
         super().hideEvent(event)
 
     def retranslate(self):
+        self.group.setTitle(tr('连接设备', 'Devices'))
+        self.empty.setText(tr('本次运行暂无 HTTP 请求', 'No HTTP requests this session'))
         self.table.setHeaderLabels(['IP', tr('请求次数', 'Requests'), tr('最后请求时间', 'Last request'),
                                     tr('名单状态', 'List status'), tr('操作', 'Actions')])
         self.refresh()
@@ -62,7 +138,9 @@ class DevicesPage(QWidget):
                              else tr('白名单', 'Whitelist')))
         blacklist = set(policy.ip_blacklist)
         whitelist = set(policy.ip_whitelist)
-        for ip, (count, stamp) in history.snapshot().items():
+        snapshot = history.snapshot()
+        self.empty.setVisible(not snapshot and not self.rows)
+        for ip, (count, stamp) in snapshot.items():
             black = matches(ip, blacklist)
             white = matches(ip, whitelist)
             status = ' / '.join(label for matched, label in (
@@ -72,12 +150,12 @@ class DevicesPage(QWidget):
             keys = ((addr.version, int(addr), ip), count, stamp, status, ip)
             if ip not in self.rows:
                 row = DeviceRow([ip, '', '', '', ''])
+                row.setToolTip(0, ip)
                 row.keys = keys
                 self.rows[ip] = row
                 self.table.addTopLevelItem(row)
                 actions = QWidget()
                 bar = QHBoxLayout(actions)
-                bar.setContentsMargins(2, 2, 2, 2)
                 row.buttons = (QPushButton(), QPushButton())
                 for button, flag in zip(row.buttons, (True, False)):
                     bar.addWidget(button)
@@ -92,7 +170,7 @@ class DevicesPage(QWidget):
             row.buttons[1].setText(tr('标白', 'Whitelist'))
             row.buttons[0].setEnabled(not black or white)
             row.buttons[1].setEnabled(not white or black)
-            row.setSizeHint(4, self.table.itemWidget(row, 4).sizeHint())
+            self._fit_actions(row)
         if self.rows:
             self.table.sortItems(self.table.sortColumn(), self.table.header().sortIndicatorOrder())
 

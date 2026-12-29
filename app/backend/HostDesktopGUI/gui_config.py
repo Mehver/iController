@@ -182,6 +182,33 @@ QGroupBox::title {{
     color: {p['text']};
 }}
 
+QTreeWidget#devicesTable {{
+    background: {p['log_bg']};
+    border: 1px solid {p['border']};
+    border-radius: 6px;
+    padding: 4px;
+    selection-background-color: {p['accent_soft']};
+    selection-color: {p['text']};
+}}
+QTreeWidget#devicesTable QHeaderView::section {{
+    background: {p['window']};
+    color: {p['text_secondary']};
+    border: none;
+    border-bottom: 1px solid {p['border']};
+    padding: 8px 10px;
+}}
+QTreeWidget#devicesTable::item {{
+    padding: 0 10px;
+    border-bottom: 1px solid {p['border']};
+}}
+QTreeWidget#devicesTable::item:hover {{ background: {p['window']}; }}
+QTreeWidget#devicesTable::item:selected {{ background: {p['accent_soft']}; }}
+QTreeWidget#devicesTable QPushButton:disabled {{
+    color: {p['placeholder_fg']};
+    background: {p['input_bg_disabled']};
+    border-color: {p['border']};
+}}
+
 /* ---- 输入控件 ---- */
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QPlainTextEdit {{
     background: {p['input_bg']};
