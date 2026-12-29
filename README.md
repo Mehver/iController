@@ -94,13 +94,13 @@ In `app/frontend`, install dependencies with `npm i`. Alternatively, the scripts
 
 **Development**
 
-```shell
+```powershell
 npm start
 ```
 
 **Build**
 
-```shell
+```powershell
 npm run build
 ```
 
@@ -112,13 +112,13 @@ You can either bind the virtual environment to your IDE or manually activate the
 
 **Windows**
 
-```shell
+```powershell
 venv\Scripts\activate
 ```
 
 **macOS**
 
-```shell
+```powershell
 source venv/bin/activate
 ```
 

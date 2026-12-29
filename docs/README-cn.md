@@ -93,13 +93,13 @@ flowchart LR
 
 **开发**
 
-```shell
+```powershell
 npm start
 ```
 
 **Build**
 
-```shell
+```powershell
 npm run build
 ```
 
@@ -111,13 +111,13 @@ npm run build
 
 **Windows**
 
-```shell
+```powershell
 venv\Scripts\activate
 ```
 
 **macOS**
 
-```shell
+```powershell
 source venv/bin/activate
 ```
 

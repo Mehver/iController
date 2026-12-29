@@ -165,7 +165,7 @@ HTTP API, COM/Gamma implementation or overlay threading model.
 From the repository root, run the routing unit tests with Python. They require
 only the standard library:
 
-```sh
+```powershell
 PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s app/backend/tests -p test_environment_routing.py -v
 ```
 
