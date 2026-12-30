@@ -329,9 +329,9 @@ class IsolatedIntegrationTests(unittest.TestCase):
             original_system = platform.system
             def no_detection(): raise AssertionError('Import-time OS detection')
             platform.system = no_detection
-            blocked = ('PySide6', 'pycaw', 'comtypes', 'pyautogui', 'screen_brightness_control',
-                       'monitorcontrol', 'HostCore.infra.files', 'HostCore.volume_controller',
-                       'HostCore.brightness_controller')
+            blocked = ('PySide6', 'pycaw', 'comtypes', 'pyautogui', 'pyperclip',
+                       'screen_brightness_control', 'monitorcontrol', 'HostCore.infra.files',
+                       'HostCore.volume_controller', 'HostCore.brightness_controller')
             def guarded(name, *args, **kwargs):
                 if any(name == prefix or name.startswith(prefix + '.') for prefix in blocked):
                     raise AssertionError('Forbidden import: ' + name)
@@ -339,6 +339,7 @@ class IsolatedIntegrationTests(unittest.TestCase):
             builtins.__import__ = guarded
             from HostCore.environment import EnvContext, FeatureNotSupported
             from HostCore.environment.bootstrap import build_environment_router
+            from HostCore.input_controller.desktop import DesktopInputController
             from HostCore.utils.pyinstaller_context import PyInstallerContext
             platform.system = original_system
             PyInstallerContext().check_build()
@@ -371,6 +372,22 @@ class IsolatedIntegrationTests(unittest.TestCase):
                     assert resources.status == 'unsupported'
                 else:
                     resources.frontend_root(validate=False)
+            for os_name in ('Windows', 'Darwin', 'Linux'):
+                for host in ('cli', 'qt_gui'):
+                    router = build_environment_router(EnvContext(os_name, host, 'source'))
+                    assert isinstance(router.resolve('input'), DesktopInputController)
+                provider = build_environment_router(EnvContext(os_name, 'preview', 'source')).resolve('input')
+                assert provider.status == 'unsupported' and provider.reason
+                for method, args in (('get_screen_size', ()), ('move_relative', (1, 2)),
+                                     ('move_to', (1, 2)), ('click', ('left',)), ('scroll', (1,)),
+                                     ('press', ('up',)), ('write_text', ('x',)),
+                                     ('hotkey', ('ctrl', 'v')), ('copy_to_clipboard', ('x',))):
+                    try:
+                        getattr(provider, method)(*args)
+                    except FeatureNotSupported:
+                        pass
+                    else:
+                        raise AssertionError('Unsupported input method succeeded: ' + method)
         ''')
 
     def test_actual_bindings_use_explicit_native_imports_and_fresh_instances(self):

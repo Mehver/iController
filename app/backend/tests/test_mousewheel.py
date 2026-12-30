@@ -4,8 +4,6 @@
 import asyncio
 import importlib.util
 import os
-import sys
-import types
 from unittest.mock import Mock
 
 import pytest
@@ -15,14 +13,11 @@ quart = pytest.importorskip("quart")
 
 @pytest.fixture
 def mousewheel_module(monkeypatch):
-    """Load the route with a stubbed pyautogui module."""
+    """Load the route with a stubbed input provider."""
     backend_dir = os.path.join(os.path.dirname(__file__), "..")
     monkeypatch.syspath_prepend(backend_dir)
 
-    pyautogui = types.ModuleType("pyautogui")
-    pyautogui.scroll = Mock()
-    monkeypatch.setitem(sys.modules, "pyautogui", pyautogui)
-
+    controller = Mock()
     route_path = os.path.join(
         backend_dir, "HostCore", "http_server", "route", "mousewheel.py"
     )
@@ -31,7 +26,10 @@ def mousewheel_module(monkeypatch):
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.get_input_controller = Mock(return_value=controller)
+    monkeypatch.setattr(module, "get_input_controller", module.get_input_controller)
     monkeypatch.setattr(module.LogManager, "log_console", Mock())
+    module.input_controller = controller
     return module
 
 
@@ -58,8 +56,9 @@ def test_fractional_sensitivity_sends_rounded_python_int(
 
     assert status_code == 200
     assert payload == {"status": "success", "steps": 122}
-    mousewheel_module.pyautogui.scroll.assert_called_once_with(122, _pause=False)
-    steps = mousewheel_module.pyautogui.scroll.call_args.args[0]
+    mousewheel_module.get_input_controller.assert_called_once_with()
+    mousewheel_module.input_controller.scroll.assert_called_once_with(122)
+    steps = mousewheel_module.input_controller.scroll.call_args.args[0]
     assert type(steps) is int
 
 
@@ -68,4 +67,5 @@ def test_invalid_request_does_not_scroll(mousewheel_module):
 
     assert status_code == 400
     assert payload == {"status": "error", "message": "Invalid data format"}
-    mousewheel_module.pyautogui.scroll.assert_not_called()
+    mousewheel_module.get_input_controller.assert_not_called()
+    mousewheel_module.input_controller.scroll.assert_not_called()

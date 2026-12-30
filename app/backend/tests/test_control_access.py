@@ -23,11 +23,12 @@ def host(tmp_path, monkeypatch):
         from HostCore.infra.files.config import Config
         from HostCore.infra.files.log_manager import LogManager
         keyboard = importlib.import_module('HostCore.http_server.route.keyboard')
+        from HostCore.input_controller.desktop import DesktopInputController
         (tmp_path / 'index.html').write_text('Controller UI', encoding='utf-8')
         with patch.multiple(Config.HttpServer, IP_CHECK_MODE='blacklist', IP_BLACKLIST=[],
                             IP_WHITELIST=['127.0.0.1', 'localhost'], active=Config.HttpServer.active), \
                 patch.object(LogManager, 'log_console'), patch.object(LogManager, 'log_connection'), \
-                patch.object(keyboard, 'pyautogui', desktop), patch.object(keyboard, 'pyperclip', clipboard):
+                patch.object(keyboard, 'get_input_controller', lambda: DesktopInputController()):
             Config.save()
             yield server.HttpServer(str(tmp_path)), desktop, clipboard
 

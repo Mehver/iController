@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 from quart import request, jsonify
-import pyautogui
 from HostCore.infra.files.config import Config
 from HostCore.infra.files.log_manager import LogManager
+from HostCore.input_controller import get_input_controller
 
 
 async def mousewheel():
@@ -17,7 +17,11 @@ async def mousewheel():
             wheel_amount * Config.Control.MWheel_SENSITIVITY
             + Config.Control.MWheel_CONSTANT
         ))
-        pyautogui.scroll(wheel_amount, _pause=False)
+        input_controller = get_input_controller()
+        if input_controller is None:
+            return jsonify({"status": "success", "steps": 0,
+                            "message": "Mouse wheel control ignored."})
+        input_controller.scroll(wheel_amount)
         LogManager.log_console(f"Mouse wheel scrolled {wheel_amount} steps.")
         return jsonify({"status": "success", "steps": wheel_amount})
     except ValueError as e:

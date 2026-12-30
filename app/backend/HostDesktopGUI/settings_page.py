@@ -3,8 +3,6 @@
 
 """设置界面：以表单方式编辑外挂配置文件 config.toml 中的所有配置（含 GUI 语言/主题）。"""
 
-import ipaddress
-
 from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -24,10 +22,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from HostCore.application.validation import is_valid_bind_host, is_valid_listen_port, parse_ip_list
 from HostCore.infra.files.config import Config
 from HostDesktopGUI import gui_config, i18n
 from HostDesktopGUI.i18n import tr
-from HostDesktopGUI.main_page import _make_click_clear_focus, is_valid_bind_host
+from HostDesktopGUI.main_page import _make_click_clear_focus
 
 
 def _set_hint(label: QLabel, text: str, style_name: str):
@@ -36,24 +35,6 @@ def _set_hint(label: QLabel, text: str, style_name: str):
         label.setObjectName(style_name)
         label.style().unpolish(label)
         label.style().polish(label)
-
-
-def parse_ip_list(text: str):
-    """解析“每行一个 IP”的文本，返回 (ip 列表, 第一个非法行或 None)。"""
-    ips = []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        if line == 'localhost':
-            ips.append(line)
-            continue
-        try:
-            ipaddress.ip_address(line)
-        except ValueError:
-            return ips, line
-        ips.append(line)
-    return ips, None
 
 
 class SettingsPage(QWidget):
@@ -448,7 +429,7 @@ class SettingsPage(QWidget):
         if not is_valid_bind_host(str(http_server['HOST'])):
             errors.append(tr('HOST 必须为 localhost 或合法 IPv4 地址', 'HOST must be localhost or a valid IPv4 address'))
         port = http_server['PORT']
-        if type(port) is not int or not 1 <= port <= 65534:
+        if not is_valid_listen_port(port):
             errors.append(tr('PORT 必须为 1 到 65534 的整数', 'PORT must be an integer from 1 to 65534.'))
         for name in ('IP_BLACKLIST', 'IP_WHITELIST'):
             values = http_server[name]
@@ -596,7 +577,7 @@ class SettingsPage(QWidget):
         try:
             policy = Config.init(validate=self._validate_reload_candidate, defer_ip=True)
             self.load_from_config()
-            if type(Config.HttpServer.PORT) is not int or not 1 <= Config.HttpServer.PORT <= 65534:
+            if not is_valid_listen_port(Config.HttpServer.PORT):
                 raise ValueError('PORT must be an integer from 1 to 65534.')
             errors = self._collect_errors()
             if errors:

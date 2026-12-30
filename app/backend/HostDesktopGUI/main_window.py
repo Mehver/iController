@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from HostCore.application.server_state import ServerState
+from HostCore.application.service_apply import ServiceApply
 from HostCore.infra.files.config import Config
 from HostDesktopGUI import gui_config, i18n
 from HostDesktopGUI.gui_config import APP_ICON_PATH, APP_NAME
@@ -26,9 +28,8 @@ from HostDesktopGUI.main_page import MainPage
 from HostDesktopGUI.settings_page import SettingsPage
 from HostDesktopGUI.devices_page import DevicesPage
 from HostDesktopGUI.widgets import ZoomView
-from HostDesktopGUI.worker import ServerState, ServerWorker
+from HostDesktopGUI.worker import ServerWorker
 from HostDesktopGUI.brightness_overlay import create_brightness_overlay, _log as _brightness_log
-from HostDesktopGUI.config_apply import ServiceApply
 
 from HostCore.utils.check_platform import is_mac, get_platform
 

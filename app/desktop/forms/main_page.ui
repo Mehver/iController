@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Native adapters replace the named widget slots, retaining layout positions. -->
+<ui version="4.0">
+ <class>MainPage</class>
+ <widget class="QWidget" name="pageRoot">
+  <layout class="QVBoxLayout" name="root_layout" stretch="1,1">
+   <property name="spacing"><number>12</number></property>
+   <property name="leftMargin"><number>16</number></property>
+   <property name="topMargin"><number>12</number></property>
+   <property name="rightMargin"><number>16</number></property>
+   <property name="bottomMargin"><number>16</number></property>
+   <item>
+    <!-- The three panels are positioned by the runtime layout adapter. -->
+    <widget class="QWidget" name="top_placeholder">
+     <widget class="QWidget" name="left_panel">
+      <property name="geometry"><rect><x>0</x><y>0</y><width>280</width><height>280</height></rect></property>
+      <layout class="QVBoxLayout" name="left_layout" stretch="3,2">
+       <property name="spacing"><number>12</number></property>
+       <property name="leftMargin"><number>0</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>0</number></property>
+       <property name="bottomMargin"><number>0</number></property>
+       <item>
+        <widget class="QGroupBox" name="bind_group">
+         <layout class="QFormLayout" name="bind_form">
+          <property name="leftMargin"><number>12</number></property>
+          <property name="topMargin"><number>24</number></property>
+          <property name="rightMargin"><number>12</number></property>
+          <property name="bottomMargin"><number>12</number></property>
+          <property name="horizontalSpacing"><number>10</number></property>
+          <property name="verticalSpacing"><number>10</number></property>
+          <item row="0" column="0">
+           <widget class="QLabel" name="host_mode_label">
+            <property name="minimumSize"><size><width>64</width><height>0</height></size></property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QComboBox" name="host_mode">
+            <property name="minimumSize"><size><width>120</width><height>0</height></size></property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="custom_ip_label">
+            <property name="minimumSize"><size><width>64</width><height>0</height></size></property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QLineEdit" name="custom_ip">
+            <property name="minimumSize"><size><width>108</width><height>0</height></size></property>
+           </widget>
+          </item>
+          <item row="2" column="0" colspan="2">
+           <widget class="QLabel" name="bind_hint">
+            <property name="wordWrap"><bool>true</bool></property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="port_group">
+         <layout class="QFormLayout" name="port_form">
+          <property name="leftMargin"><number>12</number></property>
+          <property name="topMargin"><number>24</number></property>
+          <property name="rightMargin"><number>12</number></property>
+          <property name="bottomMargin"><number>12</number></property>
+          <property name="horizontalSpacing"><number>10</number></property>
+          <property name="verticalSpacing"><number>10</number></property>
+          <item row="0" column="0">
+           <widget class="QLabel" name="port_label">
+            <property name="minimumSize"><size><width>64</width><height>0</height></size></property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QSpinBox" name="port_spin">
+            <property name="minimumSize"><size><width>92</width><height>0</height></size></property>
+            <property name="minimum"><number>1</number></property>
+            <property name="maximum"><number>65534</number></property>
+           </widget>
+          </item>
+          <item row="1" column="0" colspan="2">
+           <widget class="QLabel" name="port_hint">
+            <property name="wordWrap"><bool>true</bool></property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="center_panel">
+      <property name="geometry"><rect><x>300</x><y>0</y><width>280</width><height>280</height></rect></property>
+      <layout class="QVBoxLayout" name="center_layout" stretch="1,0,0,0,1">
+       <property name="spacing"><number>6</number></property>
+       <property name="leftMargin"><number>0</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>0</number></property>
+       <property name="bottomMargin"><number>0</number></property>
+       <item><spacer name="above_power">
+        <property name="orientation"><enum>Qt::Vertical</enum></property>
+        <property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property>
+       </spacer></item>
+       <item alignment="Qt::AlignCenter"><widget class="QWidget" name="power_button"/></item>
+       <item><widget class="QLabel" name="statusLabel">
+        <property name="alignment"><set>Qt::AlignCenter</set></property>
+       </widget></item>
+       <item><widget class="QLabel" name="warningLabel">
+        <property name="alignment"><set>Qt::AlignCenter</set></property>
+       </widget></item>
+       <item><spacer name="below_status">
+        <property name="orientation"><enum>Qt::Vertical</enum></property>
+        <property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property>
+       </spacer></item>
+      </layout>
+     </widget>
+     <widget class="QGroupBox" name="qr_group">
+      <property name="geometry"><rect><x>600</x><y>0</y><width>280</width><height>280</height></rect></property>
+      <layout class="QVBoxLayout" name="qr_layout" stretch="1,0">
+       <property name="spacing"><number>8</number></property>
+       <property name="leftMargin"><number>12</number></property>
+       <property name="topMargin"><number>24</number></property>
+       <property name="rightMargin"><number>12</number></property>
+       <property name="bottomMargin"><number>12</number></property>
+       <item><widget class="QWidget" name="qr_view"/></item>
+       <item><widget class="QLabel" name="qr_url_label">
+        <property name="alignment"><set>Qt::AlignCenter</set></property>
+        <property name="wordWrap"><bool>true</bool></property>
+       </widget></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="log_group">
+     <layout class="QVBoxLayout" name="log_layout">
+      <property name="leftMargin"><number>12</number></property>
+      <property name="topMargin"><number>24</number></property>
+      <property name="rightMargin"><number>12</number></property>
+      <property name="bottomMargin"><number>12</number></property>
+      <item><widget class="QPlainTextEdit" name="log_view"/></item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

@@ -8,7 +8,6 @@ from __future__ import annotations
 import ast
 import asyncio
 from dataclasses import FrozenInstanceError
-import ipaddress
 from pathlib import Path
 import socket
 import sys
@@ -16,6 +15,9 @@ import types
 import unittest
 from unittest.mock import Mock, mock_open, patch
 
+from HostCore.application.validation import (
+    is_valid_bind_host, is_valid_ipv4, is_valid_listen_port, parse_ip_list,
+)
 from tests.test_brightness_modes import BACKEND, QtFakes, config_module, load, stub
 
 
@@ -37,14 +39,13 @@ def settings_namespace(config, tr=lambda zh, en: en):
             ('__init__', '_build_ui', '_make_ip_list_edit', '_tr_reg', '_set_invalid')]
     for node in body:
         node.decorator_list = []
-    parse = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'parse_ip_list')
     set_hint = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_set_hint')
-    hosts = ast.parse((BACKEND / 'HostDesktopGUI/main_page.py').read_text())
-    host_helpers = [n for n in hosts.body if isinstance(n, ast.FunctionDef) and n.name in ('is_valid_ipv4', 'is_valid_bind_host')]
-    ns = dict(Config=config, tr=tr, ipaddress=ipaddress, QMessageBox=Mock(), QPlainTextEdit=object,
+    ns = dict(Config=config, tr=tr, QMessageBox=Mock(), QPlainTextEdit=object,
+              is_valid_bind_host=is_valid_bind_host, is_valid_ipv4=is_valid_ipv4,
+              is_valid_listen_port=is_valid_listen_port, parse_ip_list=parse_ip_list,
               i18n=stub(LANG_ZH='zh', LANG_EN='en', system_language=lambda: 'zh'),
               gui_config=stub(THEME_LIGHT='light', THEME_DARK='dark', system_theme=lambda: 'light'))
-    exec(compile(ast.Module(body=[parse, set_hint, *host_helpers, *body], type_ignores=[]), 'settings_contract', 'exec'), ns)
+    exec(compile(ast.Module(body=[set_hint, *body], type_ignores=[]), 'settings_contract', 'exec'), ns)
     return ns
 
 
@@ -520,7 +521,7 @@ class FeedbackTests(unittest.TestCase):
         self.assertTrue(any('runtime crash' in text for text in logs))
 
 
-ServiceApply = load('service_apply_test', 'HostDesktopGUI/config_apply.py', {}).ServiceApply
+ServiceApply = load('service_apply_test', 'HostCore/application/service_apply.py', {}).ServiceApply
 
 
 class ServiceTests(unittest.TestCase):
@@ -675,13 +676,16 @@ class PowerButtonTests(unittest.TestCase):
         names = {'_busy_text', '_set_busy', '_update_power_enabled', '_on_power_clicked'}
         methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
         for method in methods: method.decorator_list = []
-        ns = dict(tr=lambda zh, en: en, QMessageBox=Mock(), check_bind=Mock())
+        from HostPresentation.main_page import power_action, power_enabled
+        ns = dict(tr=lambda zh, en: en, QMessageBox=Mock(), check_bind=Mock(),
+                  power_action=power_action, power_enabled=power_enabled)
         exec(compile(ast.Module(body=methods, type_ignores=[]), 'real_power_methods', 'exec'), ns)
         button = stub(enabled=False, clicked=Signal())
         button.setEnabled = lambda value: setattr(button, 'enabled', value)
         button.click = lambda: button.clicked.emit() if button.enabled else None
         panel = stub(_state=stub(phase='running', running=True), _busy=False, _busy_kind='',
-                     _auto_stop_cancellable=False, power_button=button, status_label=Mock(), stop_requested=Signal())
+                     _auto_stop_cancellable=False, power_button=button, status_label=Mock(), stop_requested=Signal(),
+                     current_params=lambda: None)
         for name in names: setattr(panel, name, types.MethodType(ns[name], panel))
         button.clicked.connect(panel._on_power_clicked)
         window_tree = ast.parse((BACKEND / 'HostDesktopGUI/main_window.py').read_text())

@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 from quart import jsonify, request
-import pyautogui
-import pyperclip
 import platform
 from HostCore.infra.files.log_manager import LogManager
 from HostCore.infra.files.config import Config
+from HostCore.input_controller import get_input_controller
 
 
 def keyboard_log_text_payload(text):
@@ -19,13 +18,16 @@ async def keyboard_buttons():
     """app.route('/api/keyboard/buttons', methods=['POST'])(keyboard_buttons)"""
     signal = (await request.get_data()).decode('utf-8')
     if signal == 'Backspace':
-        pyautogui.press('backspace')
-        action = "press backspace"
+        key, action = 'backspace', "press backspace"
     elif signal == 'Enter':
-        pyautogui.press('enter')
-        action = "press enter"
+        key, action = 'enter', "press enter"
     else:
         return "Invalid signal", 400
+    input_controller = get_input_controller()
+    if input_controller is None:
+        return jsonify({"status": "success", "action": "ignored",
+                        "message": "Keyboard control ignored."})
+    input_controller.press(key)
     LogManager.log_console(f"Keyboard performed {action}.")
     return jsonify({"status": "success", "action": action})
 
@@ -35,7 +37,10 @@ async def keyboard_typewriting():
     text = (await request.get_data()).decode('utf-8')
     text_payload = keyboard_log_text_payload(text)
     try:
-        pyautogui.write(text, interval=0.05)
+        input_controller = get_input_controller()
+        if input_controller is None:
+            return jsonify({"status": "success", "message": "Keyboard typewriting ignored."})
+        input_controller.write_text(text, interval=0.05)
         LogManager.log_console(f"Keyboard typewriting: {text_payload}.")
         return jsonify({"status": "success", "message": "Text has been sent successfully."})
     except Exception as e:
@@ -50,8 +55,11 @@ async def keyboard_pastetext():
     os_name = platform.system()
     if os_name == 'Windows':
         try:
-            pyperclip.copy(text)
-            pyautogui.hotkey('ctrl', 'v')
+            input_controller = get_input_controller()
+            if input_controller is None:
+                return jsonify({"status": "success", "message": "Keyboard paste text ignored."})
+            input_controller.copy_to_clipboard(text)
+            input_controller.hotkey('ctrl', 'v')
             LogManager.log_console(f"Keyboard paste text: {text_payload}.")
             return jsonify({"status": "success", "message": "Text has been pasted successfully."})
         except Exception as e:
@@ -59,7 +67,10 @@ async def keyboard_pastetext():
             return jsonify({"status": "error", "message": "An error occurred while pasting text."}), 500
     elif os_name == 'Darwin':
         try:
-            pyautogui.write(text, interval=0.05)
+            input_controller = get_input_controller()
+            if input_controller is None:
+                return jsonify({"status": "success", "message": "Keyboard paste text ignored."})
+            input_controller.write_text(text, interval=0.05)
             return jsonify({"status": "success", "message": "Text has been sent successfully."})
         except Exception as e:
             LogManager.log_console(f"Keyboard paste text error after input {text_payload}: {e}.")

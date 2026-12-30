@@ -4,52 +4,26 @@
 """主界面：左侧启动参数表单 + 居中大号开关 + 右侧二维码 + 下半部分终端式日志。"""
 
 import errno
-import ipaddress
 import socket
 from types import MethodType as method
 
 from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtWidgets import (
-    QComboBox,
-    QFormLayout,
-    QGroupBox,
-    QLabel,
-    QLineEdit,
-    QMessageBox,
-    QSizePolicy,
-    QSpinBox,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QLabel, QMessageBox, QSizePolicy, QWidget
 
+from HostCore.application.server_state import ServerState
 from HostCore.infra.files.config import Config
 from HostDesktopGUI.i18n import tr
-from HostDesktopGUI.worker import ServerState
+from HostDesktopGUI.ui_main_page import Ui_MainPage
 from HostDesktopGUI.widgets import LinkLabel, LogView, PowerButton, QRCodeView
-
-# 绑定地址模式（对应 CLI 问卷的 4 个选项）
-MODE_CONFIG = "config"
-MODE_DETECTED = "detected"
-MODE_BROADCAST = "broadcast"
-MODE_CUSTOM = "custom"
+from HostPresentation.main_page import (
+    MODE_BROADCAST, MODE_CONFIG, MODE_CUSTOM, MODE_DETECTED,
+    host_hint, parameters_dirty, power_action, power_enabled, resolve_host,
+)
 
 # 布局常量
 LOG_MIN = 72       # 日志区域最小高度（窗口偏矮时优先挤压日志）
 POWER_MAX = 176    # 开关按钮最大直径
 POWER_MIN = 92     # 开关按钮最小直径
-
-
-def is_valid_ipv4(text: str) -> bool:
-    """合法的 IPv4 绑定地址（排除组播地址），与 CLI 的校验规则一致。"""
-    try:
-        ip = ipaddress.ip_address(text.strip())
-        return ip.version == 4 and not ip.is_multicast
-    except ValueError:
-        return False
-
-
-def is_valid_bind_host(text: str) -> bool:
-    return text.strip().lower() == 'localhost' or is_valid_ipv4(text)
 
 
 def detect_local_ip() -> str | None:
@@ -124,7 +98,16 @@ def _make_click_clear_focus(widget: QWidget):
     widget.mousePressEvent = method(handler, widget)
 
 
-class MainPage(QWidget):
+def _replace_slot(slot, widget):
+    """复用共享表单的名称、布局位置、对齐和伸缩比例。"""
+    widget.setObjectName(slot.objectName())
+    slot.parentWidget().layout().replaceWidget(slot, widget)
+    slot.setParent(None)
+    slot.deleteLater()
+    return widget
+
+
+class MainPage(QWidget, Ui_MainPage):
     """主面板页：启动参数表单（可随时修改、实时校验）+ 开关 + 二维码 + 日志。"""
 
     start_requested = Signal(str, int)  # host, port
@@ -132,7 +115,6 @@ class MainPage(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("pageRoot")
         self.setAttribute(Qt.WA_StyledBackground, True)  # 普通 QWidget 需此属性才绘制样式表背景
         self._state = ServerState()
         self._busy = False  # 启动/停止过渡状态
@@ -182,133 +164,51 @@ class MainPage(QWidget):
     # ------------------------------------------------------------------ UI
 
     def _build_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(16, 12, 16, 16)
-        root.setSpacing(12)
-        self._root_layout = root
+        # 在 app/ 下生成：pyside6-uic -a desktop/forms/main_page.ui -o backend/HostDesktopGUI/ui_main_page.py
+        self.setupUi(self)
+        self._root_layout = self.root_layout
+        # Designer 中的预览容器由手动布置三个正方形区域的 _TopRow 接管。
+        self._top = _replace_slot(self.top_placeholder, _TopRow(self.left_panel, self.center_panel, self.qr_group))
+        self._top.setObjectName("top_row")
+        del self.top_placeholder
+        self.power_button = _replace_slot(self.power_button, PowerButton(POWER_MAX))
+        self.qr_view = _replace_slot(self.qr_view, QRCodeView())
+        link = LinkLabel("")
+        link.setAlignment(self.qr_url_label.alignment())
+        link.setWordWrap(self.qr_url_label.wordWrap())
+        self.qr_url_label = _replace_slot(self.qr_url_label, link)
+        self.log_view = _replace_slot(self.log_view, LogView())
+        # 重新挂载面板会把输入框移到焦点链末尾，恢复表单在日志之前的顺序。
+        QWidget.setTabOrder(self.port_spin, self.log_view)
 
-        # ---- 上半部分：参数(左) | 开关(中) | 二维码(右)，均为尽量正方形的区域 ----
-        # 左列：绑定地址 + 端口（纵向叠放）
-        self.left_panel = QWidget()
-        left = QVBoxLayout(self.left_panel)
-        left.setContentsMargins(0, 0, 0, 0)
-        left.setSpacing(12)
-
-        self.bind_group = QGroupBox()
-        self._tr_reg(self.bind_group.setTitle, "绑定地址", "Bind Address")
-        bind_form = QFormLayout(self.bind_group)
-        bind_form.setContentsMargins(12, 24, 12, 12)
-        bind_form.setSpacing(10)
-
-        self.host_mode = QComboBox()
-        # 尺寸下限：布局被压缩时保证输入框与标签文字始终可见（更小窗口走整体缩放）
-        self.host_mode.setMinimumWidth(120)
-        self.host_mode.addItem("", MODE_CONFIG)
-        self.host_mode.addItem("", MODE_DETECTED)
-        self.host_mode.addItem("", MODE_BROADCAST)
-        self.host_mode.addItem("", MODE_CUSTOM)
-        self.host_mode.currentIndexChanged.connect(self._on_host_mode_changed)
-        self.host_mode_label = QLabel()
-        self.host_mode_label.setMinimumWidth(64)
-        self._tr_reg(self.host_mode_label.setText, "地址来源", "Source")
-        bind_form.addRow(self.host_mode_label, self.host_mode)
-
-        self.custom_ip_label = QLabel()
-        self.custom_ip_label.setMinimumWidth(64)
-        self._tr_reg(self.custom_ip_label.setText, "自定义 IP", "Custom IP")
-        self.custom_ip = QLineEdit()
-        self.custom_ip.setMinimumWidth(108)
-        self._tr_reg(self.custom_ip.setPlaceholderText, "例如 192.168.1.50", "e.g. 192.168.1.50")
-        self.custom_ip.textChanged.connect(self._validate_all)
-        bind_form.addRow(self.custom_ip_label, self.custom_ip)
-
-        self.bind_hint = QLabel("")
-        self.bind_hint.setObjectName("hintLabel")
-        self.bind_hint.setWordWrap(True)
-        bind_form.addRow(self.bind_hint)
-
-        left.addWidget(self.bind_group, 3)
-
-        self.port_group = QGroupBox()
-        self._tr_reg(self.port_group.setTitle, "端口", "Port")
-        port_form = QFormLayout(self.port_group)
-        port_form.setContentsMargins(12, 24, 12, 12)
-        port_form.setSpacing(10)
-
-        self.port_spin = QSpinBox()
-        self.port_spin.setMinimumWidth(92)
-        self.port_spin.setRange(1, 65534)
-        self.port_spin.valueChanged.connect(self._validate_all)
-        self.port_label = QLabel()
-        self.port_label.setMinimumWidth(64)
-        self._tr_reg(self.port_label.setText, "监听端口", "Listen port")
-        port_form.addRow(self.port_label, self.port_spin)
-
-        self.port_hint = QLabel("")
-        self.port_hint.setObjectName("hintLabel")
-        self.port_hint.setWordWrap(True)
-        port_form.addRow(self.port_hint)
-
-        left.addWidget(self.port_group, 2)
-
-        # 中：大号开关按钮 + 状态（固定水平居中）
-        self.center_panel = QWidget()
-        center_layout = QVBoxLayout(self.center_panel)
-        center_layout.setContentsMargins(0, 0, 0, 0)
-        center_layout.setSpacing(6)
-        center_layout.addStretch(1)
-
-        self.power_button = PowerButton(POWER_MAX)
         self.power_button.clicked.connect(self._on_power_clicked)
-        center_layout.addWidget(self.power_button, 0, Qt.AlignCenter)
-
-        self.status_label = QLabel()
-        self.status_label.setObjectName("statusLabel")
-        self.status_label.setAlignment(Qt.AlignCenter)
-        self.status_label.setProperty("running", False)
-        center_layout.addWidget(self.status_label)
-        self.status_label.setText(tr("已停止", "Stopped"))
-
-        self.dirty_label = QLabel()
-        self._tr_reg(self.dirty_label.setText, '参数与当前监听不同', 'Panel parameters differ from listener')
-        self.dirty_label.setObjectName("warningLabel")
-        self.dirty_label.setAlignment(Qt.AlignCenter)
-        self.dirty_label.hide()
-        center_layout.addWidget(self.dirty_label)
-
-        center_layout.addStretch(1)
-
-        # 右：二维码
-        self.qr_group = QGroupBox()
-        self._tr_reg(self.qr_group.setTitle, "快速链接", "Quick Link")
-        qr_layout = QVBoxLayout(self.qr_group)
-        qr_layout.setContentsMargins(12, 24, 12, 12)
-        qr_layout.setSpacing(8)
-
-        self.qr_view = QRCodeView()
-        qr_layout.addWidget(self.qr_view, 1)
-
-        self.qr_url_label = LinkLabel("")
-        self.qr_url_label.setObjectName("hintLabel")
-        self.qr_url_label.setAlignment(Qt.AlignCenter)
-        self.qr_url_label.setWordWrap(True)
-        self._link = None
-        qr_layout.addWidget(self.qr_url_label)
-
-        # 上半行：手动布置三个正方形区域（详见 _TopRow）
-        self._top = _TopRow(self.left_panel, self.center_panel, self.qr_group)
-        root.addWidget(self._top, 1)
-
-        # ---- 下半部分：日志（独占，窗口偏矮时优先被压缩） ----
-        self.log_group = QGroupBox()
-        self._tr_reg(self.log_group.setTitle, "运行日志", "Logs")
         self.log_group.setMinimumHeight(LOG_MIN)
-        log_layout = QVBoxLayout(self.log_group)
-        log_layout.setContentsMargins(12, 24, 12, 12)
-        self.log_view = LogView()
-        log_layout.addWidget(self.log_view)
 
-        root.addWidget(self.log_group, 1)
+        # 保留主题选择器；两个表单提示的 objectName 还会随校验结果变化。
+        self.status_label = self.statusLabel
+        self.dirty_label = self.warningLabel
+        self.status_label.setProperty("running", False)
+        self.status_label.setText(tr("已停止", "Stopped"))
+        self.dirty_label.hide()
+        for label in (self.bind_hint, self.port_hint, self.qr_url_label):
+            label.setObjectName("hintLabel")
+        self._link = None
+
+        self._tr_reg(self.bind_group.setTitle, "绑定地址", "Bind Address")
+        self._tr_reg(self.host_mode_label.setText, "地址来源", "Source")
+        self._tr_reg(self.custom_ip_label.setText, "自定义 IP", "Custom IP")
+        self._tr_reg(self.custom_ip.setPlaceholderText, "例如 192.168.1.50", "e.g. 192.168.1.50")
+        self._tr_reg(self.port_group.setTitle, "端口", "Port")
+        self._tr_reg(self.port_label.setText, "监听端口", "Listen port")
+        self._tr_reg(self.dirty_label.setText, '参数与当前监听不同', 'Panel parameters differ from listener')
+        self._tr_reg(self.qr_group.setTitle, "快速链接", "Quick Link")
+        self._tr_reg(self.log_group.setTitle, "运行日志", "Logs")
+
+        for mode in (MODE_CONFIG, MODE_DETECTED, MODE_BROADCAST, MODE_CUSTOM):
+            self.host_mode.addItem("", mode)
+        self.host_mode.currentIndexChanged.connect(self._on_host_mode_changed)
+        self.custom_ip.textChanged.connect(self._validate_all)
+        self.port_spin.valueChanged.connect(self._validate_all)
 
         # 点击空白区域时释放输入控件的焦点
         _make_click_clear_focus(self)
@@ -382,17 +282,8 @@ class MainPage(QWidget):
         return host, self.port_spin.value()
 
     def _current_host(self) -> str | None:
-        mode = self.host_mode.currentData()
-        if mode == MODE_CONFIG:
-            host = str(Config.HttpServer.HOST).strip()
-            return host if is_valid_bind_host(host) else None
-        if mode == MODE_DETECTED:
-            return self._local_ip
-        if mode == MODE_BROADCAST:
-            return "0.0.0.0"
-        # MODE_CUSTOM
-        text = self.custom_ip.text().strip()
-        return text if is_valid_ipv4(text) else None
+        return resolve_host(self.host_mode.currentData(), str(Config.HttpServer.HOST),
+                            self._local_ip, self.custom_ip.text())
 
     def _set_invalid(self, widget, invalid: bool):
         if widget.property("invalid") != invalid:
@@ -415,18 +306,8 @@ class MainPage(QWidget):
         self.custom_ip_label.setVisible(custom)
         self.custom_ip.setVisible(custom)
         self._set_invalid(self.custom_ip, custom and host is None)
-        if host is None:
-            if custom:
-                self._set_hint(self.bind_hint, tr("请输入合法的 IPv4 地址（非组播）。",
-                                                "Enter a valid IPv4 address (non-multicast)."), "errorLabel")
-            elif mode == MODE_DETECTED:
-                self._set_hint(self.bind_hint, tr("未能检测到本机局域网 IP。",
-                                                  "Failed to detect the local LAN IP."), "errorLabel")
-            else:
-                self._set_hint(self.bind_hint, tr("配置文件中的 HOST 不是合法的 IPv4 地址。",
-                                                  "HOST in the config file is not a valid IPv4 address."), "errorLabel")
-        else:
-            self._set_hint(self.bind_hint, f"{tr('将绑定', 'Will bind')}：{host}", "hintLabel")
+        self._set_hint(self.bind_hint, tr(*host_hint(mode, host)),
+                       "errorLabel" if host is None else "hintLabel")
 
         # 端口占用检测（仅在地址有效，且不是“本服务正在占用”时）
         port = self.port_spin.value()
@@ -457,36 +338,22 @@ class MainPage(QWidget):
             label.style().polish(label)
 
     def _update_power_enabled(self):
-        if self._state.phase == 'failed':
-            self.power_button.setEnabled(False)
-            return
-        if self._busy or self._state.running:
-            self.power_button.setEnabled(not self._busy or self._busy_kind == 'starting' or self._auto_stop_cancellable)
-        else:
-            self.power_button.setEnabled(self.current_params() is not None)
+        self.power_button.setEnabled(power_enabled(
+            self._state, busy=self._busy, kind=self._busy_kind,
+            auto_cancel=self._auto_stop_cancellable, valid=self.current_params() is not None))
 
     def _check_dirty(self):
         """服务运行中修改了启动参数时给出提示。"""
-        if not self._state.running:
-            self.dirty_label.hide()
-            return
-        params = self.current_params()
-        dirty = params is not None and f"{params[0]}:{params[1]}" != self._state.bind
-        self.dirty_label.setVisible(dirty)
+        self.dirty_label.setVisible(parameters_dirty(self._state, self.current_params()))
 
     # ------------------------------------------------------------ 开关与状态
 
     @Slot()
     def _on_power_clicked(self):
-        if self._busy:
-            if self._busy_kind == 'starting':
-                self._set_busy(True, 'stopping')
-                self.stop_requested.emit()
-            elif self._busy_kind == 'stopping' and self._auto_stop_cancellable:
-                self._set_busy(True, 'stopping')  # Disable before emitting: repeated clicks are harmless.
-                self.stop_requested.emit()
+        action = power_action(self._state.running, self._busy, self._busy_kind, self._auto_stop_cancellable)
+        if action is None:
             return
-        if self._state.running:
+        if action == 'stop':
             self._set_busy(True, "stopping")
             self.stop_requested.emit()
             return

@@ -4,8 +4,6 @@
 import asyncio
 import importlib.util
 import os
-import sys
-import types
 from unittest.mock import Mock
 
 import pytest
@@ -22,15 +20,6 @@ def backend_on_path(monkeypatch):
 
 
 def load_route(monkeypatch, name):
-    """Load a route with inert input-library replacements for headless tests."""
-    pyautogui = types.ModuleType("pyautogui")
-    pyautogui.write = Mock()
-    pyautogui.hotkey = Mock()
-    pyperclip = types.ModuleType("pyperclip")
-    pyperclip.copy = Mock()
-    monkeypatch.setitem(sys.modules, "pyautogui", pyautogui)
-    monkeypatch.setitem(sys.modules, "pyperclip", pyperclip)
-
     route_path = os.path.join(BACKEND_DIR, "HostCore", "http_server", "route", f"{name}.py")
     spec = importlib.util.spec_from_file_location(f"{name}_route_under_test", route_path)
     module = importlib.util.module_from_spec(spec)
@@ -75,6 +64,9 @@ def test_unsupported_utils_and_volume_factory_log_and_return_safe_values(monkeyp
 @pytest.mark.parametrize("os_name", ["Linux", "UnknownOS"])
 def test_unsupported_keyboard_paste_is_a_no_op(monkeypatch, os_name):
     keyboard = load_route(monkeypatch, "keyboard")
+    controller = Mock()
+    get_input_controller = Mock(return_value=controller)
+    monkeypatch.setattr(keyboard, "get_input_controller", get_input_controller)
     monkeypatch.setattr(keyboard.platform, "system", lambda: os_name)
 
     status, payload = request_to_route(keyboard, keyboard.keyboard_pastetext, "POST", "hello")
@@ -82,9 +74,10 @@ def test_unsupported_keyboard_paste_is_a_no_op(monkeypatch, os_name):
     assert status == 200
     assert payload["status"] == "success"
     assert os_name in keyboard.LogManager.log_console.call_args.args[0]
-    keyboard.pyautogui.write.assert_not_called()
-    keyboard.pyautogui.hotkey.assert_not_called()
-    keyboard.pyperclip.copy.assert_not_called()
+    get_input_controller.assert_not_called()
+    controller.copy_to_clipboard.assert_not_called()
+    controller.hotkey.assert_not_called()
+    controller.write_text.assert_not_called()
 
 
 @pytest.mark.parametrize("os_name", ["Linux", "UnknownOS"])

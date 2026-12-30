@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 import ipaddress
+from HostCore.application.validation import is_valid_ipv4
 from HostCore.infra.files.config import Config
 from HostCore.utils.check_ip import check_ip
 from HostCore.utils.check_port import check_port
@@ -54,15 +55,15 @@ def get_address():
             manual = input(
                 "Enter the host IPv4 address to bind to (e.g., [127.0.0.1] or [192.168.1.50]) > "
             ).strip().replace("[", "").replace("]", "")
-            try:
-                ip_obj = ipaddress.ip_address(manual)
-                if ip_obj.version != 4:
-                    raise ValueError
-                if ip_obj.is_multicast:
-                    print("Multicast addresses are not valid for binding.")
-                    continue
-            except ValueError:
-                print("Invalid IPv4 address. Please try again.")
+            if manual != manual.strip() or not is_valid_ipv4(manual):
+                multicast = False
+                try:
+                    ip_obj = ipaddress.ip_address(manual)
+                    multicast = ip_obj.version == 4 and ip_obj.is_multicast
+                except ValueError:
+                    pass
+                print("Multicast addresses are not valid for binding." if multicast
+                      else "Invalid IPv4 address. Please try again.")
                 continue
             HOST = manual
             break
