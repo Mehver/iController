@@ -1,6 +1,6 @@
 @echo off
 setlocal
-pushd "%~dp0..\..\app\backend" || exit /b 1
+pushd "%~dp0..\..\app\build_desktop" || exit /b 1
 if exist venv (echo venv already exists; refusing to replace it. & popd & exit /b 1)
 python -m venv venv || goto fail
 venv\Scripts\python.exe -m pip install -r requirements\iControllerGUI.txt || goto fail

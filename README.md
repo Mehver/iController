@@ -106,7 +106,7 @@ npm run build
 
 ### 3.3 Backend
 
-Use a [Python virtual environment](https://docs.python.org/3/library/venv.html) on the desktop you want to control. Containers do not provide the same access to desktop input, display and audio devices. From `app/backend`, create the environment with `python -m venv venv` (or `python3` on macOS), then activate it:
+Use a [Python virtual environment](https://docs.python.org/3/library/venv.html) on the desktop you want to control. Containers do not provide the same access to desktop input, display and audio devices. From `app/build_desktop`, create the environment with `python -m venv venv` (or `python3` on macOS), then activate it:
 
 You can either bind the virtual environment to your IDE or manually activate the virtual environment. For details, see the [official documentation](https://docs.python.org/3/library/venv.html#how-venvs-work). Specifically:
 
@@ -122,15 +122,15 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
-Install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI. The helper scripts in `tools/DevPyVenv/` also perform cleanup, so review them before use; they remove existing environments, build output, logs and the repository-root `config.yaml`.
+From `app/build_desktop`, install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI. The Windows helper in `tools/DevPyVenv/` refuses to replace an existing `venv`.
 
-The current configuration file is `config.toml`. If it is absent and a legacy `config.yaml` exists, configuration initialization migrates its settings to `config.toml`. If both exist, `config.toml` takes precedence. After successful initialization, the legacy file is renamed in place to `config.yaml.deprecated` (or `.deprecated.1`, `.deprecated.2`, etc. if needed). Failure to rename logs a warning but does not block initialization. Note that the cleanup scripts mentioned here can still delete `config.yaml`.
+Run `python app/core/iController.py` from the repository root, or run the script by absolute path from your preferred working directory. `config.toml`, legacy `config.yaml` and `logs/` are relative to that working directory. If `config.toml` is absent and a legacy `config.yaml` exists, configuration initialization migrates its settings to `config.toml`. If both exist, `config.toml` takes precedence. After successful initialization, the legacy file is renamed in place to `config.yaml.deprecated` (or `.deprecated.1`, `.deprecated.2`, etc. if needed). Failure to rename logs a warning but does not block initialization.
 
 For platform-specific development, see the [environment routing guide](docs/environment-routing.md).
 
 ### 3.4 Compile / Package
 
-After building the frontend and installing backend dependencies, run `pyinstaller pyinstaller/iControllerGUI.spec` or `pyinstaller pyinstaller/iControllerCLI.spec` from `app/backend` in the activated environment. Build on the target operating system; building locally does not imply that current macOS releases are supported.
+After building the frontend and installing backend dependencies, run `pyinstaller spec/iControllerGUI.spec` or `pyinstaller spec/iControllerCLI.spec` from `app/build_desktop` in the activated environment. Build on the target operating system; building locally does not imply that current macOS releases are supported.
 
 Copy the source to a Windows local disk before running `tools/DevTestBuild/PyInstallerGUI.bat` or `PyInstallerCLI.bat`. These require Docker and use the default `python` (try Python 3.10.10). They install frontend dependencies with the frozen lockfile and create a fresh `local-build-*` directory for the environment and PyInstaller output, without deleting configuration or logs. The frontend build and dependency directories are updated in the source copy. Remove unwanted build directories manually after checking their contents. The GUI build checks the four Qt modules before packaging.
 

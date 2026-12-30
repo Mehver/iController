@@ -105,7 +105,7 @@ npm run build
 
 ### 3.3 后端
 
-请在需要控制的桌面系统上使用 [Python 虚拟环境](https://docs.python.org/zh-cn/3/library/venv.html)。容器无法提供与本机相同的桌面输入、显示器和音频设备访问能力。在 `app/backend` 中执行 `python -m venv venv`（macOS 使用 `python3`）创建环境，再按以下方式激活：
+请在需要控制的桌面系统上使用 [Python 虚拟环境](https://docs.python.org/zh-cn/3/library/venv.html)。容器无法提供与本机相同的桌面输入、显示器和音频设备访问能力。在 `app/build_desktop` 中执行 `python -m venv venv`（macOS 使用 `python3`）创建环境，再按以下方式激活：
 
 你可以通过IDE绑定虚拟环境或手动进入虚拟环境。详情可见[官方文档](https://docs.python.org/zh-cn/3/library/venv.html#how-venvs-work)，具体而言：
 
@@ -121,15 +121,15 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
-GUI 依赖安装命令为 `python -m pip install -r requirements/iControllerGUI.txt`；CLI 则使用 `requirements/iControllerCLI.txt`。`tools/DevPyVenv/` 下的辅助脚本还包含清理操作，使用前请先检查：它们会删除已有虚拟环境、构建产物、日志及仓库根目录的 `config.yaml`。
+在 `app/build_desktop` 安装依赖：GUI 使用 `python -m pip install -r requirements/iControllerGUI.txt`，CLI 则使用 `requirements/iControllerCLI.txt`。`tools/DevPyVenv/` 下的 Windows 辅助脚本不会覆盖已有 `venv`。
 
-当前配置文件为 `config.toml`。如果它不存在而旧版 `config.yaml` 存在，配置初始化会将其设置迁移到 `config.toml`；两者同时存在时优先使用 `config.toml`。初始化成功后，旧文件会在原目录改名为 `config.yaml.deprecated`（如已存在则依次使用 `.deprecated.1`、`.deprecated.2` 等）；改名失败只记录警告，不阻断初始化。请注意，此处提及的清理脚本仍可能删除 `config.yaml`。
+在仓库根目录执行 `python app/core/iController.py`，也可以在选定的工作目录通过绝对路径运行该入口。`config.toml`、旧版 `config.yaml` 和 `logs/` 都相对于运行时工作目录。如果 `config.toml` 不存在而旧版 `config.yaml` 存在，配置初始化会将其设置迁移到 `config.toml`；两者同时存在时优先使用 `config.toml`。初始化成功后，旧文件会在原目录改名为 `config.yaml.deprecated`（如已存在则依次使用 `.deprecated.1`、`.deprecated.2` 等）；改名失败只记录警告，不阻断初始化。
 
 添加平台相关功能时，可参考[环境路由开发指南（英文）](environment-routing.md)。
 
 ### 3.4 编译 / 打包
 
-构建前端并安装后端依赖后，在已激活虚拟环境的 `app/backend` 目录执行 `pyinstaller pyinstaller/iControllerGUI.spec` 或 `pyinstaller pyinstaller/iControllerCLI.spec`。请在目标操作系统上打包；能在本地构建不代表当前版本提供 macOS 支持。
+构建前端并安装后端依赖后，在已激活虚拟环境的 `app/build_desktop` 目录执行 `pyinstaller spec/iControllerGUI.spec` 或 `pyinstaller spec/iControllerCLI.spec`。请在目标操作系统上打包；能在本地构建不代表当前版本提供 macOS 支持。
 
 先将源码复制到 Windows 本地磁盘，再运行 `tools/DevTestBuild/PyInstallerGUI.bat` 或 `PyInstallerCLI.bat`。脚本需要 Docker，使用默认 `python`（可先尝试 Python 3.10.10），以前端锁文件冻结模式安装依赖，并在新的 `local-build-*` 目录中创建环境和 PyInstaller 产物，不删除配置或日志。源码副本中的前端构建和依赖目录会被更新；确认内容后可手动删除不需要的构建目录。GUI 打包前会检查四个 Qt 模块。
 

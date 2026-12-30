@@ -22,15 +22,15 @@ must explicitly inherit `FallbackProvider`; `UnsupportedFeature` already does.
 For example, this registers a feature using the router API:
 
 ```python
-from HostCore.environment import EnvContext
-from HostCore.environment.bootstrap import UnsupportedVolume
-from HostCore.environment.router import EnvironmentRouter
+from icontroller_core.environment import EnvContext
+from icontroller_core.environment.bootstrap import UnsupportedVolume
+from icontroller_core.environment.router import EnvironmentRouter
 
 def unsupported_volume(*, context):
     return UnsupportedVolume('volume', context)
 
 def windows_volume(*, context):
-    from HostCore.volume_controller.windows import WindowsVolumeController
+    from icontroller_core.volume_controller.windows import WindowsVolumeController
     return WindowsVolumeController()
 
 context = EnvContext('UnknownOS', 'preview', 'source')
@@ -59,8 +59,8 @@ feature can explicitly declare the contract; any status belongs to the feature,
 not a new router-wide status system:
 
 ```python
-from HostCore.environment import EnvContext, FallbackProvider
-from HostCore.environment.router import EnvironmentRouter
+from icontroller_core.environment import EnvContext, FallbackProvider
+from icontroller_core.environment.router import EnvironmentRouter
 
 class SimulatedVolume(FallbackProvider):
     status = 'simulated'
@@ -131,7 +131,7 @@ that controller, not the router.
 `PyInstallerContext` remains a compatibility facade. It never imports Qt to
 identify a build. The two spec runtime hooks set `sys._icontroller_host` to
 `cli` or `qt_gui`; an unmarked frozen process defaults to CLI. Invalid markers
-are errors. CLI packaging excludes Qt and HostDesktopGUI.
+are errors. CLI packaging excludes Qt and `icontroller_desktop`.
 
 Resource paths do not depend on the current working directory. Source builds
 use the module-relative `app/frontend/build`; frozen builds use
@@ -166,9 +166,10 @@ From the repository root, run the routing unit tests with Python. They require
 only the standard library:
 
 ```powershell
-PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s app/backend/tests -p test_environment_routing.py -v
+PYTHONPATH="$PWD/app/core:$PWD/app/core_ui" python -B -m unittest discover -s app/tests -t app -p test_environment_routing.py -v
 ```
 
-Run the existing backend tests with their normal dependencies too. These tests
-do not substitute for Windows CLI/GUI frozen builds, actual COM/DDC/Gamma/Qt
+On Windows, set `PYTHONPATH` to the same two directories separated by `;`.
+With the normal dependencies installed, also run `python -B -m pytest app/tests`.
+These tests do not substitute for Windows CLI/GUI frozen builds, actual COM/DDC/Gamma/Qt
 operations, listener restart tests or macOS regression checks.
