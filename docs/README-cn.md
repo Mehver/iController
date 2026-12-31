@@ -87,7 +87,7 @@ flowchart LR
 
 ### 3.2 前端
 
-所有前端开发都在 `./app/frontend/` 文件夹下进行。最终通过 `npm run build` 生成静态ES6前端资源，后端在开发模式和打包时都能自动路由到build后的资源路径。
+所有前端开发都在 `./app/frontend/` 文件夹下进行。最终通过 `npm run build` 将静态 ES6 前端资源生成到 `app/frontend/build`。Python 服务在源码运行时提供 `app/frontend/build` 中的资源，打包后使用同一相对路径的内置副本；从源码启动入口前请至少执行一次 `npm run build`。
 
 在 `app/frontend` 中执行 `npm i` 安装依赖。也可以使用 `tools/DevDockerEnv/` 中的脚本启动带有 pnpm 的 Node.js 22 Docker 环境。请在脚本所在目录运行；文件名包含 `-p5173` 的脚本会映射 Vite 开发服务器的 5173 端口。文件名中的 `node16` 是历史命名，脚本实际使用 Node.js 22。
 
@@ -104,6 +104,17 @@ npm run build
 ```
 
 ### 3.3 后端
+
+Python 代码位于 `app/core/` 和 `app/core_ui/`：
+
+- `app/core/icontroller_core/` — 共享服务运行组件、HTTP 路由、设备控制、配置、日志和环境路由。
+- `app/core/icontroller_presentation/` — CLI 与桌面 GUI 共用的展示逻辑和 logo。
+- `app/core/icontroller_cli/` — CLI 适配包。
+- `app/core_ui/icontroller_desktop/` — Qt 桌面 GUI 适配包；共享 Qt 表单位于 `app/core_ui/forms/`。
+- `app/core/iController.py` — 源码入口，选择 CLI 或 GUI 后加载对应包。
+- `app/tests/` — Python 测试套件。
+
+桌面构建编排位于 `app/build_desktop/`（`build.py`、PyInstaller spec、运行时 hook、依赖清单和资源）。`app/build_web_gallery/gallery.py` 是预留的静态 Web 画廊占位；当前不提供 Web/WASM 构建。
 
 请在需要控制的桌面系统上使用 [Python 虚拟环境](https://docs.python.org/zh-cn/3/library/venv.html)。容器无法提供与本机相同的桌面输入、显示器和音频设备访问能力。在 `app/build_desktop` 中执行 `python -m venv venv`（macOS 使用 `python3`）创建环境，再按以下方式激活：
 
@@ -130,6 +141,8 @@ source venv/bin/activate
 ### 3.4 编译 / 打包
 
 构建前端并安装后端依赖后，在已激活虚拟环境的 `app/build_desktop` 目录执行 `pyinstaller spec/iControllerGUI.spec` 或 `pyinstaller spec/iControllerCLI.spec`。请在目标操作系统上打包；能在本地构建不代表当前版本提供 macOS 支持。
+
+如需生成发布用 ZIP，在 x64 Windows 上从仓库根目录执行 `python -m app.build_desktop.build build win-x64-portable-gui --tag v0.8.5`（CLI 改用 `win-x64-portable-cli`）。该命令使用已安装的依赖和已构建的前端，将 ZIP 写入 `app/build_desktop/dist/`。运行 `python -m app.build_desktop.build list` 可查看全部目标。当前仅支持 `win-x64-portable-cli` 和 `win-x64-portable-gui`；Windows installer、macOS/Linux portable 和 installer 以及 `web-gallery` 均为预留目标，返回 `SKIPPED` 和退出码 2，不生成产物。发布流程位于 `.github/workflows/build-for-release.yml`，会构建上述两个 Windows x64 portable 目标。
 
 先将源码复制到 Windows 本地磁盘，再运行 `tools/DevTestBuild/PyInstallerGUI.bat` 或 `PyInstallerCLI.bat`。脚本需要 Docker，使用默认 `python`（可先尝试 Python 3.10.10），以前端锁文件冻结模式安装依赖，并在新的 `local-build-*` 目录中创建环境和 PyInstaller 产物，不删除配置或日志。源码副本中的前端构建和依赖目录会被更新；确认内容后可手动删除不需要的构建目录。GUI 打包前会检查四个 Qt 模块。
 

@@ -3,7 +3,7 @@
 This guide is for contributors adding platform-specific features or working on
 application startup and packaging. `EnvContext` describes the runtime environment;
 `EnvironmentRouter` selects explicitly registered implementations for volume,
-brightness and frontend resources. Unsupported environments use a declared
+brightness, input and frontend resources. Unsupported environments use a declared
 fallback, while initialization failures are reported rather than silently retried
 with a different implementation. WASM execution is not supported.
 
@@ -96,21 +96,25 @@ the resource resolver, not hardware feature selection.
 | --- | --- | --- |
 | volume | Windows controller / Darwin controller | UnsupportedVolume |
 | brightness | Windows controller | UnsupportedBrightness |
+| input | DesktopInputController (`pyautogui`/`pyperclip`), shared across OSes | UnsupportedInput |
 | resources | ResourceResolver, source or PyInstaller paths | UnsupportedResources |
 
 Native bindings explicitly restrict the host to CLI/Qt GUI: a Windows preview
 cannot accidentally select Windows hardware. Both Windows hosts use the same
-brightness controller. GUI overlay availability still depends on the existing
-registered bridge; hardware-to-overlay fallback and mode cleanup remain inside
-that controller, not the router.
+brightness controller. Input uses the shared desktop provider on CLI and Qt GUI
+for every OS, while preview and unmatched environments keep its unsupported
+fallback. GUI overlay availability still depends on the existing registered
+bridge; hardware-to-overlay fallback and mode cleanup remain inside that
+controller, not the router.
 
 ## Failure and ownership
 
 - Safe unsupported providers expose `status == 'unsupported'` and a `reason`.
   Their feature methods raise `FeatureNotSupported`; they do not fake success.
-- Legacy `get_volume_controller()` / `get_brightness_controller()` translate
-  only those explicit unsupported providers to the existing `None` + log
-  behavior. Existing HTTP ignored-success responses remain unchanged.
+- Legacy `get_volume_controller()`, `get_brightness_controller()` and
+  `get_input_controller()` translate only those explicit unsupported providers
+  to the existing `None` + log behavior. Existing HTTP ignored-success
+  responses remain unchanged.
 - A selected factory failure raises `FeatureInitializationError` with feature,
   reason and original cause (`__cause__` as well). No other factory is tried.
   This also applies if the fallback itself raises or violates its result
@@ -156,7 +160,7 @@ write directories are not bundle resources and are unchanged.
    differs; the shared brightness controller does not need separate providers for
    each host.
 
-System information and other platform checks outside these three features still
+System information and other platform checks outside these four features still
 use their own platform selection. Routing does not replace the Quart server,
 HTTP API, COM/Gamma implementation or overlay threading model.
 

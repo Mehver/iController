@@ -88,7 +88,7 @@ Note: For macOS, due to permission issues, the directly downloaded iController c
 
 ### 3.2 Frontend
 
-All front-end development is carried out in the `./app/frontend/` directory. The final static ES6 front-end assets are generated using `npm run build`. In both development mode and during packaging, the backend can automatically route requests to the built resource path.
+All front-end development is carried out in the `./app/frontend/` directory. The final static ES6 front-end assets are generated into `app/frontend/build` using `npm run build`. The Python server serves `app/frontend/build` in source runs and its bundled copy at the same relative path in packaged builds; run `npm run build` at least once before starting the source entry point.
 
 In `app/frontend`, install dependencies with `npm i`. Alternatively, the scripts in `tools/DevDockerEnv/` start a Node.js 22 Docker environment with pnpm. Run these scripts from their own directory; filenames containing `-p5173` expose the Vite development server's port 5173. The `node16` filenames are historical; the scripts use Node.js 22.
 
@@ -105,6 +105,17 @@ npm run build
 ```
 
 ### 3.3 Backend
+
+Python code is organized under `app/core/` and `app/core_ui/`:
+
+- `app/core/icontroller_core/` — shared server runtime, HTTP routes, device controllers, configuration, logging and environment routing.
+- `app/core/icontroller_presentation/` — presentation logic and logo shared by the CLI and desktop GUI.
+- `app/core/icontroller_cli/` — CLI adapter.
+- `app/core_ui/icontroller_desktop/` — Qt desktop GUI adapter; shared Qt forms live in `app/core_ui/forms/`.
+- `app/core/iController.py` — source entry point that prompts for CLI or GUI and loads the corresponding package.
+- `app/tests/` — Python test suite.
+
+Desktop build orchestration lives in `app/build_desktop/` (`build.py`, PyInstaller specs, runtime hooks, requirements and assets). `app/build_web_gallery/gallery.py` is a placeholder for the planned static Web gallery; no Web/WASM build is currently provided.
 
 Use a [Python virtual environment](https://docs.python.org/3/library/venv.html) on the desktop you want to control. Containers do not provide the same access to desktop input, display and audio devices. From `app/build_desktop`, create the environment with `python -m venv venv` (or `python3` on macOS), then activate it:
 
@@ -131,6 +142,8 @@ For platform-specific development, see the [environment routing guide](docs/envi
 ### 3.4 Compile / Package
 
 After building the frontend and installing backend dependencies, run `pyinstaller spec/iControllerGUI.spec` or `pyinstaller spec/iControllerCLI.spec` from `app/build_desktop` in the activated environment. Build on the target operating system; building locally does not imply that current macOS releases are supported.
+
+For the release ZIP, run `python -m app.build_desktop.build build win-x64-portable-gui --tag v0.8.5` from the repository root on x64 Windows (use `win-x64-portable-cli` for CLI). It uses the existing dependencies and frontend build and writes the ZIP to `app/build_desktop/dist/`. Run `python -m app.build_desktop.build list` to see all targets. Only `win-x64-portable-cli` and `win-x64-portable-gui` are currently supported; Windows installer, macOS/Linux portable and installer, and `web-gallery` targets are reserved and report `SKIPPED` with exit code 2. The release workflow in `.github/workflows/build-for-release.yml` builds the two Windows x64 portable variants.
 
 Copy the source to a Windows local disk before running `tools/DevTestBuild/PyInstallerGUI.bat` or `PyInstallerCLI.bat`. These require Docker and use the default `python` (try Python 3.10.10). They install frontend dependencies with the frozen lockfile and create a fresh `local-build-*` directory for the environment and PyInstaller output, without deleting configuration or logs. The frontend build and dependency directories are updated in the source copy. Remove unwanted build directories manually after checking their contents. The GUI build checks the four Qt modules before packaging.
 

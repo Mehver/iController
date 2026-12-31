@@ -52,10 +52,10 @@ def top_level_import_sources(relative):
 class SharedModuleTests(unittest.TestCase):
     def test_source_packages_respect_directory_boundaries(self):
         for directory, forbidden in (
-            (CORE / 'icontroller_core', {'icontroller_desktop', 'core_ui', 'build_desktop', 'build_web', 'frontend'}),
-            (CORE / 'icontroller_presentation', {'icontroller_desktop', 'core_ui', 'build_desktop', 'build_web', 'frontend'}),
-            (CORE / 'icontroller_cli', {'icontroller_desktop', 'core_ui', 'build_desktop', 'build_web', 'frontend'}),
-            (CORE_UI / 'icontroller_desktop', {'icontroller_cli', 'build_desktop', 'build_web'}),
+            (CORE / 'icontroller_core', {'icontroller_desktop', 'core_ui', 'build_desktop', 'build_web_gallery', 'frontend'}),
+            (CORE / 'icontroller_presentation', {'icontroller_desktop', 'core_ui', 'build_desktop', 'build_web_gallery', 'frontend'}),
+            (CORE / 'icontroller_cli', {'icontroller_desktop', 'core_ui', 'build_desktop', 'build_web_gallery', 'frontend'}),
+            (CORE_UI / 'icontroller_desktop', {'icontroller_cli', 'build_desktop', 'build_web_gallery'}),
         ):
             sources = list(directory.rglob('*.py'))
             self.assertTrue(sources, directory)
