@@ -89,7 +89,7 @@ flowchart LR
 
 所有前端开发都在 `./app/frontend/` 文件夹下进行。最终通过 `npm run build` 将静态 ES6 前端资源生成到 `app/frontend/build`。Python 服务在源码运行时提供 `app/frontend/build` 中的资源，打包后使用同一相对路径的内置副本；从源码启动入口前请至少执行一次 `npm run build`。
 
-在 `app/frontend` 中执行 `npm i` 安装依赖。也可以使用 `tools/DevDockerEnv/` 中的脚本启动带有 pnpm 的 Node.js 22 Docker 环境。请在脚本所在目录运行；文件名包含 `-p5173` 的脚本会映射 Vite 开发服务器的 5173 端口。文件名中的 `node16` 是历史命名，脚本实际使用 Node.js 22。
+在 `app/frontend` 中执行 `npm i` 安装依赖。
 
 **开发**
 
@@ -132,7 +132,7 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
-在 `app/build_desktop` 安装依赖：GUI 使用 `python -m pip install -r requirements/iControllerGUI.txt`，CLI 则使用 `requirements/iControllerCLI.txt`。`tools/DevPyVenv/` 下的 Windows 辅助脚本不会覆盖已有 `venv`。
+在 `app/build_desktop` 安装依赖：GUI 使用 `python -m pip install -r requirements/iControllerGUI.txt`，CLI 则使用 `requirements/iControllerCLI.txt`。
 
 在仓库根目录执行 `python app/core/iController.py`，也可以在选定的工作目录通过绝对路径运行该入口。`config.toml`、旧版 `config.yaml` 和 `logs/` 都相对于运行时工作目录。如果 `config.toml` 不存在而旧版 `config.yaml` 存在，配置初始化会将其设置迁移到 `config.toml`；两者同时存在时优先使用 `config.toml`。初始化成功后，旧文件会在原目录改名为 `config.yaml.deprecated`（如已存在则依次使用 `.deprecated.1`、`.deprecated.2` 等）；改名失败只记录警告，不阻断初始化。
 
@@ -144,7 +144,14 @@ source venv/bin/activate
 
 如需生成发布用 ZIP，在 x64 Windows 上从仓库根目录执行 `python -m app.build_desktop.build build win-x64-portable-gui --tag v0.8.5`（CLI 改用 `win-x64-portable-cli`）。该命令使用已安装的依赖和已构建的前端，将 ZIP 写入 `app/build_desktop/dist/`。运行 `python -m app.build_desktop.build list` 可查看全部目标。当前仅支持 `win-x64-portable-cli` 和 `win-x64-portable-gui`；Windows installer、macOS/Linux portable 和 installer 以及 `web-gallery` 均为预留目标，返回 `SKIPPED` 和退出码 2，不生成产物。发布流程位于 `.github/workflows/build-for-release.yml`，会构建上述两个 Windows x64 portable 目标。
 
-先将源码复制到 Windows 本地磁盘，再运行 `tools/DevTestBuild/PyInstallerGUI.bat` 或 `PyInstallerCLI.bat`。脚本需要 Docker，使用默认 `python`（可先尝试 Python 3.10.10），以前端锁文件冻结模式安装依赖，并在新的 `local-build-*` 目录中创建环境和 PyInstaller 产物，不删除配置或日志。源码副本中的前端构建和依赖目录会被更新；确认内容后可手动删除不需要的构建目录。GUI 打包前会检查四个 Qt 模块。
+双击 `tools/build-windows.bat` 可选择 GUI 或 CLI，构建结束后窗口会保留。若要无交互运行，在 Windows 本地磁盘的仓库根目录执行以下任一命令：
+
+```powershell
+.\tools\build-windows.bat gui
+.\tools\build-windows.bat cli
+```
+
+脚本需要 Docker 的 Linux 容器模式，并要求 `python` 在 PATH 中。它使用项目指定的 pnpm 版本和冻结锁文件构建前端，再用 PyInstaller 打包所选版本。源码副本中的前端构建和依赖目录会更新，可执行文件或应用目录输出到新的 `local-build-*/dist/`。脚本不会删除已有构建、配置或日志。
 
 ## 4 使用的技术栈
 

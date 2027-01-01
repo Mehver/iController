@@ -118,6 +118,22 @@ def test_loopback_mark_leaves_other_address_and_mode_alone():
     config.save.assert_called_once_with()
 
 
+def test_unlist_removes_both_matches_and_preserves_other_entries():
+    http = SimpleNamespace(IP_CHECK_MODE='whitelist', IP_BLACKLIST=['localhost', '::1', '192.0.2.1'],
+                           IP_WHITELIST=['::1', '::1', '192.0.2.2'])
+    config = SimpleNamespace(HttpServer=http, save=Mock(side_effect=OSError))
+    before = http.IP_BLACKLIST, http.IP_WHITELIST
+    with pytest.raises(OSError):
+        mark_device(config, '::1', None)
+    assert http.IP_BLACKLIST is before[0] and http.IP_WHITELIST is before[1]
+    config.save.side_effect = None
+    mark_device(config, '::1', None)
+    assert http.IP_BLACKLIST == ['127.0.0.1', '192.0.2.1']
+    assert http.IP_WHITELIST == ['192.0.2.2']
+    assert http.IP_CHECK_MODE == 'whitelist'
+    assert config.save.call_count == 2
+
+
 def test_literal_ipv6_source_and_localhost_exception():
     expanded = '0:0:0:0:0:0:0:1'
     history = DeviceHistory()
@@ -149,6 +165,8 @@ def test_device_action_preserves_drafts_and_blocks_list_conflicts():
     dialogs.warning.assert_called_once()
     config.save.assert_not_called()
     settings.blacklist_edit.setPlainText.assert_not_called()
+    page.refresh.assert_called_once()  # Restore the saved selection after a rejected action.
+    page.refresh.reset_mock()
     settings.blacklist_edit.toPlainText.return_value = ''
     settings.host_edit.setText('unsaved')
     scope['mark'](page, '10.0.0.2', False)
@@ -157,6 +175,62 @@ def test_device_action_preserves_drafts_and_blocks_list_conflicts():
     settings.host_edit.setText.assert_called_once_with('unsaved')
     settings.save.assert_not_called()
     page.refresh.assert_called_once()
+
+
+def test_device_list_combo_follows_saved_policy(monkeypatch):
+    monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
+    pytest.importorskip('PySide6')
+    pytest.importorskip('segno')
+    from PySide6.QtWidgets import QApplication
+    from icontroller_desktop import devices_page as ui
+
+    app = QApplication.instance() or QApplication([])
+    peer = '192.0.2.10'
+    http = SimpleNamespace(IP_BLACKLIST=[peer], IP_WHITELIST=[peer])
+
+    def apply_lists():
+        http.active = SimpleNamespace(ip_check_mode='whitelist', ip_blacklist=tuple(http.IP_BLACKLIST),
+                                      ip_whitelist=tuple(http.IP_WHITELIST))
+
+    apply_lists()
+    save = Mock(side_effect=apply_lists)
+    monkeypatch.setattr(ui, 'Config', SimpleNamespace(HttpServer=http, save=save))
+    monkeypatch.setattr(ui, 'history', SimpleNamespace(snapshot=lambda: {peer: (3, 0)}))
+    monkeypatch.setattr(ui, 'tr', lambda zh, en: zh)
+    monkeypatch.setattr(ui, 'QMessageBox', Mock())
+    page = ui.DevicesPage(lambda: None)
+    try:
+        row = page.rows[peer]
+        combo = row.combo
+        assert page.table.columnCount() == 4
+        assert page.table.headerItem().text(3) == '权限标记'
+        assert page.table.itemWidget(row, 3).layout().itemAt(0).widget() is combo
+        assert [combo.itemText(i) for i in range(combo.count())] == ['黑名单', '不记录', '白名单']
+        assert combo.currentIndex() == -1 and combo.placeholderText() == '黑名单 / 白名单'
+        for index, expected in ((1, ([], [])), (0, ([peer], [])), (2, ([], [peer]))):
+            combo.setCurrentIndex(index)
+            combo.activated.emit(index)
+            assert (http.IP_BLACKLIST, http.IP_WHITELIST) == expected
+            assert combo.currentIndex() == index and row.text(1) == '3'
+        page.refresh()
+        combo.activated.emit(2)
+        assert save.call_count == 3
+        save.side_effect = OSError('write failed')
+        combo.setCurrentIndex(1)
+        combo.activated.emit(1)
+        assert combo.currentIndex() == 2 and combo.currentText() == '白名单'
+        ui.QMessageBox.critical.assert_called_once()
+        monkeypatch.setattr(ui, 'tr', lambda zh, en: en)
+        page.retranslate()
+        assert [page.table.headerItem().text(i) for i in range(4)] == [
+            'IP', 'Requests', 'Last Request', 'Access Label',
+        ]
+        assert combo.currentText() == 'Whitelist' and combo.placeholderText() == 'Blacklist / Whitelist'
+    finally:
+        page.close()
+        page.deleteLater()
+        app.processEvents()
+
 
 def test_registration_grace_period_allows_old_code_then_replaces(monkeypatch):
     now = 10

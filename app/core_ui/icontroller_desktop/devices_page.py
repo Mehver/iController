@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import QEvent, QRect, Qt, QTimer
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import (QGroupBox, QHeaderView, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QComboBox, QGroupBox, QHeaderView, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                                QSizePolicy, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from icontroller_core.devices import history, mark_device, matches
@@ -23,7 +23,7 @@ def _scale(width):
 
 
 def _columns(width, minimums):
-    weights = (40, 10, 20, 15, 15)
+    weights = (40, 10, 20, 30)
     width = max(0, width - sum(minimums))
     edges = [round(width * percent / 100) for percent in accumulate(weights, initial=0)]
     return [m + right - left for m, left, right in zip(minimums, edges, edges[1:])]
@@ -37,6 +37,9 @@ QUICK_START = ('开始', 'START')
 QUICK_STOP = ('停止', 'STOP')
 QUICK_REFRESH = ('刷新', 'REFRESH')
 QUICK_QR_UNAVAILABLE = ('请先启动服务\n后再扫码', 'Start service\nthen scan QR')
+LIST_CHOICES = ((True, '黑名单', 'Blacklist'), (None, '不记录', 'Unlisted'), (False, '白名单', 'Whitelist'))
+ACCESS_HEADER = ('权限标记', 'Access Label')
+BOTH_LISTS = ('黑名单 / 白名单', 'Blacklist / Whitelist')
 
 
 def _quick_label_height(heights, padding=2):
@@ -81,6 +84,12 @@ class DeviceRow(QTreeWidgetItem):
     def __lt__(self, other):
         column = self.treeWidget().sortColumn()
         return self.keys[column] < other.keys[column]
+
+
+class DeviceListCombo(QComboBox):
+    def wheelEvent(self, event):
+        # Scrolling the table must not save a different access rule.
+        event.ignore()
 
 
 class DevicesPage(QWidget):
@@ -141,7 +150,7 @@ class DevicesPage(QWidget):
         self.table.setRootIsDecorated(False)
         self.table.setMouseTracking(True)
         self.table.setHorizontalScrollMode(QTreeWidget.ScrollPerPixel)
-        self.table.setColumnCount(5)
+        self.table.setColumnCount(4)
         header = self.table.header()
         header.setStretchLastSection(False)
         header.setMinimumSectionSize(0)
@@ -197,17 +206,18 @@ class DevicesPage(QWidget):
                 QHeaderView::section {{ padding: {gap - 2}px {gap}px; }}
                 QTreeWidget#devicesTable::item {{ padding: 0 {gap}px; }}
                 QPushButton {{ padding: {gap // 2}px {gap}px; }}
+                QComboBox#deviceListCombo {{ font-size: {font}px; }}
             ''')
             self.group.layout().setSpacing(gap)
             for row in self.rows.values():
                 self._fit_actions(row)
 
         text = self.table.fontMetrics().horizontalAdvance
+        combo_width = max(text(tr(*BOTH_LISTS)), *(text(tr(zh, en)) for _, zh, en in LIST_CHOICES)) + 52
         minimums = (text('255.255.255.255') + 2 * gap + 4,
                     text(tr('请求次数', 'Requests')) + 2 * gap + 20,
                     text('8888-88-88 88:88:88') + 2 * gap + 4,
-                    text(tr('名单状态', 'Whitelist')) + 2 * gap + 20,
-                    text(tr('标黑', 'Blacklist')) + text(tr('标白', 'Whitelist')) + 7 * gap + 12)
+                    max(text(tr(*ACCESS_HEADER)) + 20, combo_width) + 2 * gap)
         for column, width in enumerate(_columns(self.table.viewport().width(), minimums)):
             self.table.setColumnWidth(column, width)
         self._fit_quick()
@@ -258,11 +268,10 @@ class DevicesPage(QWidget):
 
     def _fit_actions(self, row):
         _, gap = self._metrics or (13, 10)
-        actions = self.table.itemWidget(row, 4)
+        actions = self.table.itemWidget(row, 3)
         bar = actions.layout()
         bar.setContentsMargins(gap, gap // 2, gap, gap // 2)
-        bar.setSpacing(gap // 2 + 1)
-        row.setSizeHint(4, actions.sizeHint())
+        row.setSizeHint(3, actions.sizeHint())
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -287,8 +296,8 @@ class DevicesPage(QWidget):
         self._resize.start(0)
         self.group.setTitle(tr('连接设备', 'Devices'))
         self.empty.setText(tr('本次运行暂无 HTTP 请求', 'No HTTP requests this session'))
-        self.table.setHeaderLabels(['IP', tr('请求次数', 'Requests'), tr('最后请求时间', 'Last request'),
-                                    tr('名单状态', 'List status'), tr('操作', 'Actions')])
+        self.table.setHeaderLabels(['IP', tr('请求次数', 'Requests'), tr('最后请求时间', 'Last Request'),
+                                    tr(*ACCESS_HEADER)])
         self.refresh()
 
     def resizeEvent(self, event):
@@ -408,18 +417,19 @@ class DevicesPage(QWidget):
                              else tr('白名单', 'Whitelist')))
         blacklist = set(policy.ip_blacklist)
         whitelist = set(policy.ip_whitelist)
+        labels = [tr(zh, en) for _, zh, en in LIST_CHOICES]
+        both_lists = tr(*BOTH_LISTS)
         snapshot = history.snapshot()
         self.empty.setVisible(not snapshot and not self.rows)
         for ip, (count, stamp) in snapshot.items():
             black = matches(ip, blacklist)
             white = matches(ip, whitelist)
-            status = ' / '.join(label for matched, label in (
-                (black, tr('黑名单', 'Blacklist')), (white, tr('白名单', 'Whitelist'))
-            ) if matched) or tr('未记录', 'Unlisted')
+            list_index = (-1 if white else 0) if black else (2 if white else 1)
+            status = both_lists if list_index == -1 else labels[list_index]
             addr = ip_address(ip)
-            keys = ((addr.version, int(addr), ip), count, stamp, status, ip)
+            keys = ((addr.version, int(addr), ip), count, stamp, status)
             if ip not in self.rows:
-                row = DeviceRow([ip, '', '', '', ''])
+                row = DeviceRow([ip, '', '', ''])
                 row.setToolTip(0, ip)
                 row.keys = keys
                 self.rows[ip] = row
@@ -427,23 +437,30 @@ class DevicesPage(QWidget):
                 actions = QWidget()
                 actions.setObjectName('deviceActions')
                 bar = QHBoxLayout(actions)
-                row.buttons = (QPushButton(), QPushButton())
-                for button, flag in zip(row.buttons, (True, False)):
-                    bar.addWidget(button)
-                    button.clicked.connect(lambda checked=False, peer=ip, value=flag: self.mark(peer, value))
-                self.table.setItemWidget(row, 4, actions)
+                row.combo = DeviceListCombo()
+                row.combo.setObjectName('deviceListCombo')
+                row.combo.addItems(labels)
+                row.combo.activated.connect(lambda index, peer=ip, item=row: self._select_list(peer, item, index))
+                bar.addWidget(row.combo)
+                self.table.setItemWidget(row, 3, actions)
             row = self.rows[ip]
             row.keys = keys
             row.setText(1, str(count))
             row.setText(2, datetime.fromtimestamp(stamp // 10**9).strftime('%Y-%m-%d %H:%M:%S'))
-            row.setText(3, status)
-            row.buttons[0].setText(tr('标黑', 'Blacklist'))
-            row.buttons[1].setText(tr('标白', 'Whitelist'))
-            row.buttons[0].setEnabled(not black or white)
-            row.buttons[1].setEnabled(not white or black)
+            row.list_index = list_index
+            if row.combo.placeholderText() != both_lists:
+                row.combo.setPlaceholderText(both_lists)
+            for index, label in enumerate(labels):
+                if row.combo.itemText(index) != label:
+                    row.combo.setItemText(index, label)
+            row.combo.setCurrentIndex(list_index)
             self._fit_actions(row)
         if self.rows:
             self.table.sortItems(self.table.sortColumn(), self.table.header().sortIndicatorOrder())
+
+    def _select_list(self, ip, row, index):
+        if index != row.list_index:
+            self.mark(ip, LIST_CHOICES[index][0])
 
     def mark(self, ip, black, automatic=False):
         page = self.settings()
@@ -454,6 +471,7 @@ class DevicesPage(QWidget):
                    zip(edits, (http.IP_BLACKLIST, http.IP_WHITELIST))):
                 if automatic:
                     raise ValueError('Unsaved IP lists')
+                self.refresh()
                 QMessageBox.warning(self, tr('名单尚未保存', 'Unsaved lists'),
                                     tr('请先保存或重载设置中的 IP 名单.', 'Save or reload the IP lists in Settings first.'))
                 return
@@ -462,6 +480,7 @@ class DevicesPage(QWidget):
         except Exception as error:
             if automatic:
                 raise
+            self.refresh()
             QMessageBox.critical(self, tr('保存失败', 'Save Failed'), str(error))
             return
         if page is not None:

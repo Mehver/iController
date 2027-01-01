@@ -39,7 +39,8 @@ def matches(client_ip, entries):
         return False
 
 
-def mark_device(config, ip, black):
+def mark_device(config, ip, black: bool | None):
+    """Move an IP to one list, or remove it from both when black is None."""
     canonical = str(ip_address(ip))
     http = config.HttpServer
     old = http.IP_BLACKLIST, http.IP_WHITELIST
@@ -54,7 +55,8 @@ def mark_device(config, ip, black):
         return result
 
     lists = [without(entries) for entries in old]
-    lists[0 if black else 1].append(ip)
+    if black is not None:
+        lists[0 if black else 1].append(ip)
     http.IP_BLACKLIST, http.IP_WHITELIST = lists
     try:
         config.save()

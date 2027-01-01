@@ -90,7 +90,7 @@ Note: For macOS, due to permission issues, the directly downloaded iController c
 
 All front-end development is carried out in the `./app/frontend/` directory. The final static ES6 front-end assets are generated into `app/frontend/build` using `npm run build`. The Python server serves `app/frontend/build` in source runs and its bundled copy at the same relative path in packaged builds; run `npm run build` at least once before starting the source entry point.
 
-In `app/frontend`, install dependencies with `npm i`. Alternatively, the scripts in `tools/DevDockerEnv/` start a Node.js 22 Docker environment with pnpm. Run these scripts from their own directory; filenames containing `-p5173` expose the Vite development server's port 5173. The `node16` filenames are historical; the scripts use Node.js 22.
+In `app/frontend`, install dependencies with `npm i`.
 
 **Development**
 
@@ -133,7 +133,7 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
-From `app/build_desktop`, install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI. The Windows helper in `tools/DevPyVenv/` refuses to replace an existing `venv`.
+From `app/build_desktop`, install dependencies with `python -m pip install -r requirements/iControllerGUI.txt` for the GUI, or `requirements/iControllerCLI.txt` for the CLI.
 
 Run `python app/core/iController.py` from the repository root, or run the script by absolute path from your preferred working directory. `config.toml`, legacy `config.yaml` and `logs/` are relative to that working directory. If `config.toml` is absent and a legacy `config.yaml` exists, configuration initialization migrates its settings to `config.toml`. If both exist, `config.toml` takes precedence. After successful initialization, the legacy file is renamed in place to `config.yaml.deprecated` (or `.deprecated.1`, `.deprecated.2`, etc. if needed). Failure to rename logs a warning but does not block initialization.
 
@@ -145,7 +145,14 @@ After building the frontend and installing backend dependencies, run `pyinstalle
 
 For the release ZIP, run `python -m app.build_desktop.build build win-x64-portable-gui --tag v0.8.5` from the repository root on x64 Windows (use `win-x64-portable-cli` for CLI). It uses the existing dependencies and frontend build and writes the ZIP to `app/build_desktop/dist/`. Run `python -m app.build_desktop.build list` to see all targets. Only `win-x64-portable-cli` and `win-x64-portable-gui` are currently supported; Windows installer, macOS/Linux portable and installer, and `web-gallery` targets are reserved and report `SKIPPED` with exit code 2. The release workflow in `.github/workflows/build-for-release.yml` builds the two Windows x64 portable variants.
 
-Copy the source to a Windows local disk before running `tools/DevTestBuild/PyInstallerGUI.bat` or `PyInstallerCLI.bat`. These require Docker and use the default `python` (try Python 3.10.10). They install frontend dependencies with the frozen lockfile and create a fresh `local-build-*` directory for the environment and PyInstaller output, without deleting configuration or logs. The frontend build and dependency directories are updated in the source copy. Remove unwanted build directories manually after checking their contents. The GUI build checks the four Qt modules before packaging.
+For a local test build, double-click `tools/build-windows.bat` to choose GUI or CLI and keep the window open after the build. To run without prompts, use one of these commands from the repository root on a Windows local disk:
+
+```powershell
+.\tools\build-windows.bat gui
+.\tools\build-windows.bat cli
+```
+
+The script requires Docker in Linux container mode and `python` on PATH. It builds the frontend with the pinned pnpm version and frozen lockfile, then packages the selected variant with PyInstaller. It updates the frontend build and dependency directories in the source copy and writes the executable or app folder to a fresh `local-build-*/dist/`. It does not delete existing builds, configuration, or logs.
 
 ## 4 Built With / Tech Stack
 
