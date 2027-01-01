@@ -152,6 +152,10 @@ class ReleaseWorkflowTests(unittest.TestCase):
             'update-version-number', 'build-windows-x64-cli', 'build-windows-x64-gui',
         })
         calls = dict(jobs)
+        self.assertRegex(workflow.split('\njobs:\n', 1)[0],
+                         r'(?m)^permissions:\n  contents: write\s*$')
+        for job in calls.values():
+            self.assertNotRegex(job, r'(?m)^    permissions:')
         supported = [target.id for target in build.list_targets(status='supported')]
         self.assertEqual(re.findall(r'app\.build_desktop\.build build ([\w-]+)', workflow), supported)
         for variant in ('cli', 'gui'):

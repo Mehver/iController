@@ -29,4 +29,4 @@ def UpdateVersionNumber(filename, encoder, lines_list, old_version, new_version)
 
 UpdateVersionNumber('README.md', "utf-8", [3, 6], OLD_VERSION, NEW_VERSION)
 UpdateVersionNumber('docs/README-cn.md', "utf-8", [3, 6], OLD_VERSION, NEW_VERSION)
-UpdateVersionNumber('app/backend/iController.py', "utf-8", [4], OLD_VERSION, NEW_VERSION)
+UpdateVersionNumber('app/core/iController.py', "utf-8", [4], OLD_VERSION, NEW_VERSION)

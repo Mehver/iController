@@ -6,6 +6,9 @@ on:
   release:
     types: [ created ]
 
+permissions:
+  contents: write
+
 jobs:
   update-version-number:
     needs:
@@ -115,6 +118,9 @@ jobs:
 
   build-windows-x64-cli:
     runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
 
@@ -140,7 +146,7 @@ jobs:
         with:
           python-version: '3.12.10'
           cache: 'pip'
-          cache-dependency-path: app/backend/requirements/iControllerCLI.txt
+          cache-dependency-path: app/build_desktop/requirements/iControllerCLI.txt
 
       - name: Find previous release tag
         id: prev_tag
@@ -167,34 +173,25 @@ jobs:
         shell: pwsh
 
       - name: Python Install Dependencies
-        working-directory: app/backend
+        working-directory: app/build_desktop
         run: pip install -r ./requirements/iControllerCLI.txt
 
-      - name: PyInstaller Build iController.exe
-        working-directory: app/backend
-        run: pyinstaller ./pyinstaller/iControllerCLI.spec
-
-      - name: Create Zip Package
-        working-directory: app/backend
-        run: |
-          $folderName = "icontroller-${{ github.event.release.tag_name }}-portable-win-x64-cli"
-          $fileName = "iController-${{ github.event.release.tag_name }}-CLI.exe"
-          Rename-Item .\dist\iController.exe $fileName
-          $folderPath = ".\dist\$folderName"
-          New-Item -ItemType Directory -Path $folderPath
-          Move-Item -Path ".\dist\$fileName" -Destination $folderPath
-          Compress-Archive -Path $folderPath -DestinationPath ".\dist\$folderName.zip"
-          $artifactPath = "$env:GITHUB_WORKSPACE/app/backend/dist/$folderName.zip"
-          echo "ARTIFACT_PATH=$artifactPath" >> $env:GITHUB_ENV
+      - name: Build Windows Portable CLI
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python -B -m app.build_desktop.build build win-x64-portable-cli --tag "$env:RELEASE_TAG"
         shell: pwsh
 
       - name: Upload to Release
         uses: softprops/action-gh-release@v3
         with:
-          files: app/backend/dist/icontroller-${{ github.event.release.tag_name }}-portable-win-x64-cli.zip
+          files: app/build_desktop/dist/icontroller-${{ github.event.release.tag_name }}-portable-win-x64-cli.zip
 
   build-windows-x64-gui:
     runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/checkout@v4
 
@@ -221,8 +218,8 @@ jobs:
           python-version: '3.12.10'
           cache: 'pip'
           cache-dependency-path: |
-            app/backend/requirements/iControllerCLI.txt
-            app/backend/requirements/iControllerGUI.txt
+            app/build_desktop/requirements/iControllerCLI.txt
+            app/build_desktop/requirements/iControllerGUI.txt
 
       - name: Find previous release tag
         id: prev_tag
@@ -249,23 +246,16 @@ jobs:
         shell: pwsh
 
       - name: Python Install Dependencies
-        working-directory: app/backend
+        working-directory: app/build_desktop
         run: pip install -r ./requirements/iControllerGUI.txt
 
-      - name: PyInstaller Build iController.exe
-        working-directory: app/backend
-        run: pyinstaller ./pyinstaller/iControllerGUI.spec
-
-      - name: Create Zip Package
-        working-directory: app/backend
-        run: |
-          $folderName = "icontroller-${{ github.event.release.tag_name }}-portable-win-x64-gui"
-          $folderPath = ".\dist\$folderName"
-          Move-Item .\dist\iController $folderPath
-          Compress-Archive -Path $folderPath -DestinationPath ".\dist\$folderName.zip"
+      - name: Build Windows Portable GUI
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python -B -m app.build_desktop.build build win-x64-portable-gui --tag "$env:RELEASE_TAG"
         shell: pwsh
 
       - name: Upload to Release
         uses: softprops/action-gh-release@v3
         with:
-          files: app/backend/dist/icontroller-${{ github.event.release.tag_name }}-portable-win-x64-gui.zip
+          files: app/build_desktop/dist/icontroller-${{ github.event.release.tag_name }}-portable-win-x64-gui.zip
