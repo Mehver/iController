@@ -3,7 +3,6 @@
 
 import asyncio
 import importlib
-import importlib.util
 import sys
 import types
 from unittest.mock import Mock, call
@@ -11,7 +10,6 @@ from unittest.mock import Mock, call
 import pytest
 
 
-from ._paths import CORE
 
 
 @pytest.fixture
@@ -227,56 +225,60 @@ def test_unsupported_brightness_factory_logs_and_returns_none(monkeypatch, os_na
     assert os_name in log_console.call_args.args[0]
 
 
-def request_to_route(module, handler, method, data=None):
-    quart = pytest.importorskip("quart")
-    app = quart.Quart(__name__)
-    app.route("/test", methods=[method])(handler)
-
-    async def send():
-        response = await app.test_client().open("/test", method=method, data=data)
-        return response.status_code, await response.get_json()
-
-    return asyncio.run(send())
-
-
 @pytest.fixture
-def brightness_route():
-    pytest.importorskip("quart")
-    route_path = CORE / "icontroller_core/http_server/route/brightness.py"
-    spec = importlib.util.spec_from_file_location(
-        "brightness_route_under_test", route_path
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def brightness_route(control_host):
+    from icontroller_core.application.brightness_actions import BrightnessActions
+
+    def build(provider, execute=None):
+        app = control_host.make_app(brightness_actions=BrightnessActions(
+            provider, asyncio.to_thread if execute is None else execute,
+        ))
+        return lambda name, method="GET", data=None: asyncio.run(control_host.request(
+            app, f"brightness/{name}", method, data,
+        ))
+
+    return build
 
 
-def test_brightness_routes_success_and_invalid_range(brightness_route, monkeypatch):
+def test_brightness_routes_success_and_invalid_range(brightness_route, control_host):
+    import threading
+
     controller = Mock()
     controller.get_current_brightness.return_value = 65
-    monkeypatch.setattr(brightness_route, "get_brightness_controller", lambda: controller)
-    monkeypatch.setattr(brightness_route.LogManager, "log_console", Mock())
+    loop_thread = threading.get_ident()
+    provider = Mock(return_value=controller)
 
-    status, payload = request_to_route(brightness_route, brightness_route.brightness_get, "GET")
+    async def inline(operation, *args):
+        assert threading.get_ident() == loop_thread
+        return operation(*args)
+
+    execute = Mock(side_effect=inline)
+    request = brightness_route(provider, execute)
+    provider.assert_not_called()
+    status, payload = request("get")
     assert status == 200
     assert payload == {"status": "success", "brightness": 65}
 
-    status, payload = request_to_route(brightness_route, brightness_route.brightness_set, "POST", "42")
+    status, payload = request("set", "POST", b" +42 ")
     assert status == 200
-    assert payload["status"] == "success"
+    assert payload == {"status": "success", "message": "Brightness has been set successfully."}
     controller.set_brightness.assert_called_once_with(42)
 
-    status, payload = request_to_route(brightness_route, brightness_route.brightness_set, "POST", "101")
-    assert status == 200
-    assert payload == {"status": "error", "message": "Invalid brightness value."}
+    for invalid in (b"101", b"-1", b"\xff"):
+        assert request("set", "POST", invalid) == (
+            200, {"status": "error", "message": "Invalid brightness value."},
+        )
     controller.set_brightness.assert_called_once()
+    assert provider.call_count == execute.call_count == 2
+    assert [entry.args[0] for entry in control_host.console.call_args_list[:2]] == [
+        "Brightness obtain: 65.", "Brightness set to: 42.",
+    ]
 
 
-def test_unsupported_brightness_routes_are_no_ops(brightness_route, monkeypatch):
-    monkeypatch.setattr(brightness_route, "get_brightness_controller", lambda: None)
-    monkeypatch.setattr(brightness_route.LogManager, "log_console", Mock())
+def test_unsupported_brightness_routes_are_no_ops(brightness_route):
+    request = brightness_route(lambda: None)
 
-    status, payload = request_to_route(brightness_route, brightness_route.brightness_get, "GET")
+    status, payload = request("get")
     assert status == 200
     assert payload == {
         "status": "success",
@@ -284,36 +286,42 @@ def test_unsupported_brightness_routes_are_no_ops(brightness_route, monkeypatch)
         "message": "Brightness control ignored.",
     }
 
-    status, payload = request_to_route(brightness_route, brightness_route.brightness_set, "POST", "42")
+    status, payload = request("set", "POST", b"42")
     assert status == 200
     assert payload == {"status": "success", "message": "Brightness control ignored."}
 
 
 @pytest.mark.parametrize(
-    ("handler_name", "method", "data"),
-    (("brightness_get", "GET", None), ("brightness_set", "POST", "42")),
+    ("operation", "method", "data"),
+    (("get", "GET", None), ("set", "POST", b"42")),
 )
 def test_brightness_routes_report_unsupported_cleanly(
-    brightness_route, monkeypatch, handler_name, method, data
+    brightness_route, control_host, operation, method, data
 ):
     from icontroller_core.brightness_controller.base import BrightnessUnsupportedError
 
     controller = Mock()
     controller.get_current_brightness.side_effect = BrightnessUnsupportedError()
     controller.set_brightness.side_effect = BrightnessUnsupportedError()
-    log_console = Mock()
-    monkeypatch.setattr(brightness_route, "get_brightness_controller", lambda: controller)
-    monkeypatch.setattr(brightness_route.LogManager, "log_console", log_console)
-
-    status, payload = request_to_route(
-        brightness_route, getattr(brightness_route, handler_name), method, data
-    )
+    request = brightness_route(lambda: controller)
+    status, payload = request(operation, method, data)
 
     assert status == 200
     assert payload == {
         "status": "error",
         "message": "Brightness control is not supported on this device.",
     }
-    log_console.assert_called_once_with(
+    control_host.console.assert_called_once_with(
         "Brightness control is not supported on this device."
     )
+
+
+def test_brightness_provider_failure_is_not_ignored(brightness_route, control_host):
+    provider = Mock(side_effect=RuntimeError("brightness provider failed"))
+    request = brightness_route(provider)
+    for operation, method, data, verb in (("get", "GET", None, "reading"), ("set", "POST", b"50", "setting")):
+        assert request(operation, method, data) == (
+            200, {"status": "error", "message": f"An error (brightness provider failed) occurred while {verb} brightness."},
+        )
+    assert provider.call_count == 2
+    assert [entry.args[0] for entry in control_host.console.call_args_list] == ["Brightness control error: brightness provider failed."] * 2

@@ -2,66 +2,55 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 import asyncio
-import importlib.util
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-from ._paths import CORE
-
-quart = pytest.importorskip("quart")
-
-
 @pytest.fixture
-def mousewheel_module(monkeypatch):
-    """Load the route with a stubbed input provider."""
+def mousewheel_app(control_host):
+    from icontroller_core.application.input_actions import InputActions
+
     controller = Mock()
-    route_path = CORE / "icontroller_core/http_server/route/mousewheel.py"
-    spec = importlib.util.spec_from_file_location(
-        "mousewheel_route_under_test", route_path
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    module.get_input_controller = Mock(return_value=controller)
-    monkeypatch.setattr(module, "get_input_controller", module.get_input_controller)
-    monkeypatch.setattr(module.LogManager, "log_console", Mock())
-    module.input_controller = controller
-    return module
+    provider = Mock(return_value=controller)
+    app = control_host.make_app(input_actions=InputActions(provider, Mock(), os_name="Linux"))
 
+    def post(data):
+        return asyncio.run(control_host.request(app, "mousewheel", "POST", data))
 
-def post_to_route(module, data):
-    app = quart.Quart(__name__)
-    app.route("/api/mousewheel", methods=["POST"])(module.mousewheel)
-
-    async def post():
-        response = await app.test_client().post("/api/mousewheel", data=data)
-        return response.status_code, await response.get_json()
-
-    return asyncio.run(post())
+    return SimpleNamespace(post=post, controller=controller, provider=provider, config=control_host.config)
 
 
 def test_fractional_sensitivity_sends_rounded_python_int(
-    mousewheel_module, monkeypatch
+    mousewheel_app, monkeypatch
 ):
     monkeypatch.setattr(
-        mousewheel_module.Config.Control, "MWheel_SENSITIVITY", 0.5
+        mousewheel_app.config.Control, "MWheel_SENSITIVITY", 0.5
     )
-    monkeypatch.setattr(mousewheel_module.Config.Control, "MWheel_CONSTANT", 0)
+    monkeypatch.setattr(mousewheel_app.config.Control, "MWheel_CONSTANT", 0)
 
-    status_code, payload = post_to_route(mousewheel_module, "3")
+    status_code, payload = mousewheel_app.post(b"3")
 
     assert status_code == 200
     assert payload == {"status": "success", "steps": 122}
-    mousewheel_module.get_input_controller.assert_called_once_with()
-    mousewheel_module.input_controller.scroll.assert_called_once_with(122)
-    steps = mousewheel_module.input_controller.scroll.call_args.args[0]
+    mousewheel_app.provider.assert_called_once_with()
+    mousewheel_app.controller.scroll.assert_called_once_with(122)
+    steps = mousewheel_app.controller.scroll.call_args.args[0]
     assert type(steps) is int
 
 
-def test_invalid_request_does_not_scroll(mousewheel_module):
-    status_code, payload = post_to_route(mousewheel_module, "not-an-integer")
+def test_invalid_request_does_not_scroll(mousewheel_app):
+    status_code, payload = mousewheel_app.post(b"not-an-integer")
 
     assert status_code == 400
     assert payload == {"status": "error", "message": "Invalid data format"}
-    mousewheel_module.get_input_controller.assert_not_called()
-    mousewheel_module.input_controller.scroll.assert_not_called()
+    mousewheel_app.provider.assert_not_called()
+    mousewheel_app.controller.scroll.assert_not_called()
+
+
+def test_invalid_utf8_keeps_server_error_rather_than_invalid_integer(mousewheel_app, control_host):
+    code, _ = mousewheel_app.post(b"\xff")
+    assert code == 500
+    mousewheel_app.provider.assert_not_called()
+    mousewheel_app.controller.scroll.assert_not_called()
+    control_host.console.assert_not_called()

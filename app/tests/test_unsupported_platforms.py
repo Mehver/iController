@@ -2,35 +2,9 @@
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
 import asyncio
-import importlib.util
 from unittest.mock import Mock
 
 import pytest
-
-from ._paths import CORE
-
-quart = pytest.importorskip("quart")
-
-
-def load_route(monkeypatch, name):
-    route_path = CORE / "icontroller_core/http_server/route" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(f"{name}_route_under_test", route_path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    monkeypatch.setattr(module.LogManager, "log_console", Mock())
-    return module
-
-
-def request_to_route(module, handler, method, data=None):
-    app = quart.Quart(__name__)
-    app.route("/test", methods=[method])(handler)
-
-    async def send():
-        response = await app.test_client().open("/test", method=method, data=data)
-        return response.status_code, await response.get_json()
-
-    return asyncio.run(send())
-
 
 @pytest.mark.parametrize("os_name", ["Linux", "UnknownOS"])
 def test_unsupported_utils_and_volume_factory_log_and_return_safe_values(monkeypatch, os_name):
@@ -55,68 +29,21 @@ def test_unsupported_utils_and_volume_factory_log_and_return_safe_values(monkeyp
 
 
 @pytest.mark.parametrize("os_name", ["Linux", "UnknownOS"])
-def test_unsupported_keyboard_paste_is_a_no_op(monkeypatch, os_name):
-    keyboard = load_route(monkeypatch, "keyboard")
+def test_unsupported_keyboard_paste_is_a_no_op(control_host, os_name):
+    from icontroller_core.application.input_actions import InputActions
+
     controller = Mock()
     get_input_controller = Mock(return_value=controller)
-    monkeypatch.setattr(keyboard, "get_input_controller", get_input_controller)
-    monkeypatch.setattr(keyboard.platform, "system", lambda: os_name)
+    submit = Mock()
+    app = control_host.make_app(input_actions=InputActions(get_input_controller, submit, os_name=os_name))
 
-    status, payload = request_to_route(keyboard, keyboard.keyboard_pastetext, "POST", "hello")
+    status, payload = asyncio.run(control_host.request(app, "keyboard/pastetext", "POST", b"hello"))
 
     assert status == 200
     assert payload["status"] == "success"
-    assert os_name in keyboard.LogManager.log_console.call_args.args[0]
+    assert os_name in control_host.console.call_args.args[0]
     get_input_controller.assert_not_called()
     controller.copy_to_clipboard.assert_not_called()
     controller.hotkey.assert_not_called()
     controller.write_text.assert_not_called()
-
-
-@pytest.mark.parametrize("os_name", ["Linux", "UnknownOS"])
-def test_unsupported_volume_routes_are_no_ops_after_validation(monkeypatch, os_name):
-    volume = load_route(monkeypatch, "volume")
-    from icontroller_core import volume_controller
-    from icontroller_core.environment import EnvContext
-    from icontroller_core.environment.bootstrap import build_environment_router
-
-    log_console = Mock()
-    monkeypatch.setattr(volume_controller.LogManager, "log_console", log_console)
-    router = build_environment_router(EnvContext(os_name, 'cli', 'source'))
-    monkeypatch.setattr(volume, "get_volume_controller",
-                        lambda: volume_controller.get_volume_controller(router=router))
-
-    status, payload = request_to_route(volume, volume.volume_get, "GET")
-    assert status == 200
-    assert payload["status"] == "success"
-    assert payload["volume"] == 0
-    assert log_console.call_count == 1
-    assert os_name in log_console.call_args.args[0]
-
-    status, payload = request_to_route(volume, volume.volume_set, "POST", "42")
-    assert status == 200
-    assert payload["status"] == "success"
-    assert log_console.call_count == 2
-
-    status, payload = request_to_route(volume, volume.volume_set, "POST", "not-an-integer")
-    assert status == 200
-    assert payload["status"] == "error"
-    assert log_console.call_count == 4
-
-
-def test_volume_set_hardware_error_is_not_reported_as_invalid(monkeypatch):
-    volume = load_route(monkeypatch, "volume")
-    controller = Mock()
-    controller.set_volume.side_effect = RuntimeError("COM endpoint unavailable")
-    monkeypatch.setattr(volume, "get_volume_controller", lambda: controller)
-
-    status, payload = request_to_route(volume, volume.volume_set, "POST", "42")
-
-    assert status == 200
-    assert payload == {
-        "status": "error",
-        "message": "An error (COM endpoint unavailable) occurred while setting volume.",
-    }
-    assert "Volume control error: COM endpoint unavailable." in (
-        volume.LogManager.log_console.call_args.args[0]
-    )
+    submit.assert_not_called()

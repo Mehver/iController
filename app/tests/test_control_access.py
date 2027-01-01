@@ -24,15 +24,15 @@ def host(tmp_path, monkeypatch):
         server = importlib.import_module('icontroller_core.http_server')
         from icontroller_core.infra.files.config import Config
         from icontroller_core.infra.files.log_manager import LogManager
-        keyboard = importlib.import_module('icontroller_core.http_server.route.keyboard')
+        from icontroller_core.application.input_actions import InputActions
         from icontroller_core.input_controller.desktop import DesktopInputController
         (tmp_path / 'index.html').write_text('Controller UI', encoding='utf-8')
         with patch.multiple(Config.HttpServer, IP_CHECK_MODE='blacklist', IP_BLACKLIST=[],
                             IP_WHITELIST=['127.0.0.1', 'localhost'], active=Config.HttpServer.active), \
-                patch.object(LogManager, 'log_console'), patch.object(LogManager, 'log_connection'), \
-                patch.object(keyboard, 'get_input_controller', lambda: DesktopInputController()):
+                patch.object(LogManager, 'log_console'), patch.object(LogManager, 'log_connection'):
             Config.save()
-            yield server.HttpServer(str(tmp_path)), desktop, clipboard
+            input_actions = InputActions(DesktopInputController, Mock(), os_name='Windows')
+            yield server.HttpServer(str(tmp_path), input_actions=input_actions), desktop, clipboard
 
 
 AUTHORITY = '192.168.1.23:3030'
@@ -222,8 +222,7 @@ def test_keyboard_guard_and_desktop_calls(host):
         assert (await send(app, path, 'POST', b'a', origin)).status_code == 415
         assert (await send(app, path, 'OPTIONS')).status_code == 403
         assert desktop.mock_calls == clipboard.mock_calls == []
-        with patch('icontroller_core.http_server.route.keyboard.platform.system', return_value='Windows'):
-            res = await send(app, path, 'POST', b'test text', text + origin)
+        res = await send(app, path, 'POST', b'test text', text + origin)
         assert res.status_code == 200
         clipboard.copy.assert_called_once_with('test text')
         desktop.hotkey.assert_called_once_with('ctrl', 'v')

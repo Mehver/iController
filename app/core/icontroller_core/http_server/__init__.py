@@ -1,7 +1,15 @@
 # SPDX-FileCopyrightText: 2024 Mehver (https://github.com/Mehver)
 # SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-MITNC-1.0
 
+import asyncio
+import platform
+import threading
+
 from quart import Quart, request, send_from_directory
+from icontroller_core.application.brightness_actions import BrightnessActions
+from icontroller_core.application.input_actions import InputActions
+from icontroller_core.application.volume_actions import VolumeActions
+from icontroller_core.brightness_controller import get_brightness_controller
 from icontroller_core.registration import Registration
 from icontroller_core.http_server.access import protect
 from icontroller_core.http_server.route.dpad import dpad
@@ -9,8 +17,8 @@ from icontroller_core.http_server.route.keyboard import keyboard_buttons
 from icontroller_core.http_server.route.keyboard import keyboard_typewriting
 from icontroller_core.http_server.route.keyboard import keyboard_pastetext
 from icontroller_core.http_server.route.system import get_system_info
-from icontroller_core.http_server.route.mousebutton import mousebutton
-from icontroller_core.http_server.route.mousewheel import mousewheel
+from icontroller_core.http_server.route.mouse_button import mouse_button
+from icontroller_core.http_server.route.mouse_wheel import mouse_wheel
 from icontroller_core.http_server.route.touchpad import touchpad
 from icontroller_core.http_server.route.touchpad import touchpad_reposition
 from icontroller_core.http_server.route.volume import volume_get
@@ -20,7 +28,9 @@ from icontroller_core.http_server.route.brightness import brightness_set
 from icontroller_core.http_server.hook.ip_checker import ip_checker
 from icontroller_core.http_server.hook.ip_log import ip_log
 from icontroller_core.infra.files.config import Config
+from icontroller_core.input_controller import get_input_controller
 from icontroller_core.environment import get_environment_context
+from icontroller_core.volume_controller import get_volume_controller
 
 
 def _format_ip_list(entries):
@@ -56,11 +66,20 @@ def _print_startup_status(policy):
         print(divider)
 
 
-def HttpServer(static_folder) -> Quart:
+def _submit_touchpad(operation, *args):
+    threading.Thread(target=operation, args=args).start()
+
+
+def HttpServer(static_folder, *, volume_actions: VolumeActions | None = None,
+               brightness_actions: BrightnessActions | None = None,
+               input_actions: InputActions | None = None) -> Quart:
     """
     Http server for iController.
 
     :param static_folder: The folder for static files pyinstaller by React
+    :param volume_actions: Optional app-scoped volume actions; defaults to the host provider in a worker thread.
+    :param brightness_actions: Optional app-scoped brightness actions with the same worker-thread default.
+    :param input_actions: Optional app-scoped input actions; by default only touchpad movement is submitted in the background.
     :return: Quart server object.
     """
     app = Quart(__name__, static_folder=static_folder, static_url_path='')
@@ -70,6 +89,12 @@ def HttpServer(static_folder) -> Quart:
     protect(app)
     app.before_request(ip_log)
     app.registration = Registration()
+    app.volume_actions = (volume_actions if volume_actions is not None
+                          else VolumeActions(get_volume_controller, asyncio.to_thread))
+    app.brightness_actions = (brightness_actions if brightness_actions is not None
+                              else BrightnessActions(get_brightness_controller, asyncio.to_thread))
+    app.input_actions = (input_actions if input_actions is not None
+                         else InputActions(get_input_controller, _submit_touchpad, os_name=platform.system()))
 
     @app.get('/register')
     async def register_page():
@@ -110,8 +135,8 @@ def HttpServer(static_folder) -> Quart:
     app.route('/api/keyboard/typewriting', methods=['POST'])(keyboard_typewriting)
     app.route('/api/keyboard/pastetext', methods=['POST'])(keyboard_pastetext)
     app.route('/api/system/info', methods=['GET'])(get_system_info)
-    app.route('/api/mousebutton', methods=['POST'])(mousebutton)
-    app.route('/api/mousewheel', methods=['POST'])(mousewheel)
+    app.route('/api/mousebutton', methods=['POST'])(mouse_button)
+    app.route('/api/mousewheel', methods=['POST'])(mouse_wheel)
     app.route('/api/touchpad', methods=['POST'])(touchpad)
     app.route('/api/touchpad/reposition', methods=['POST'])(touchpad_reposition)
     app.route('/api/volume/get', methods=['GET'])(volume_get)
